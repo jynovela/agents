@@ -23,5 +23,7 @@ jobs:
         run: tests/flow.sh
       - name: Project settings survive an update
         run: tests/local-settings.sh
+      - name: A fresh clone turns hooks on before it runs
+        run: tests/session.sh
       - name: Sample app builds
         run: examples/sample-app/setup.sh "$RUNNER_TEMP/itemctl-test"
