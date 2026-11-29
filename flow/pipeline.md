@@ -122,6 +122,49 @@ hand.
 
 While one ticket waits on an ASK, go on with tickets that don't depend on it.
 
+## Before an unattended run
+
+When the person won't be there to answer, like an overnight build, ask them
+once, before they leave, which kinds of stop they approve in advance. Offer
+only these classes:
+
+| Class | What it lets the coordinator do on an ASK |
+| ----- | ----------------------------------------- |
+| `check-fix` | Fix a bug in `.agents/skills/<agent>/check.sh` or its `tools/` that wrongly fails a correct report, when the fix doesn't loosen the check. |
+| `rerun-after-fix` | Rerun a step that failed its check, once the cause is named and fixed. |
+
+Write their answer to `.agents/local/standing-approvals.md`, with an expiry
+date, usually the day after the run:
+
+```text
+Approved by: <name>
+Owner's words: <their answer, quoted>
+Expires: 2026-11-30
+- check-fix
+- rerun-after-fix
+```
+
+That file is guarded, so commit it with an approval file (see "Approving
+guarded changes" in `.agents/setup/lint.md`). Then, on an ASK in a listed
+class:
+
+```sh
+.agents/flow/ticket.sh resume --standing check-fix --decision "<the bug, and the fix>"
+.agents/flow/ticket.sh resume --standing rerun-after-fix --decision "cause: <what the check did differently, and the fix>"
+```
+
+`resume --standing` refuses when the file is missing, has expired, or
+doesn't list the class. For `check-fix` it runs
+`.agents/shared/loosen-check.sh`, which refuses a change that removes a
+line that fails the run or adds an `exit 0`, and then commits the fix on
+its own, with an approval file that quotes the standing approval. For
+`rerun-after-fix` the decision must start with the cause. Every use is
+recorded in `.runs/<id>/decisions.md` and the commit message. Anything
+else still waits for the person.
+
+The file is a record, not a lock: anyone who can write to the repository
+can write it. See "Upgrade: a real lock" in `.agents/setup/lint.md`.
+
 ## Parallel tickets
 
 `ticket.sh` runs one ticket per checkout. To run several tickets at once,

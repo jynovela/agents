@@ -18,6 +18,10 @@
 #       .runs/<id>/decisions.md and the next commit, clears the ASK, and
 #       prints NEXT for the step the ASK came from. It never skips a step or
 #       marks a check passed.
+#   .agents/flow/ticket.sh resume --standing <class> --decision "<what and why>"
+#       The same, under a standing approval in
+#       .agents/local/standing-approvals.md instead of a fresh answer. See
+#       "Standing approvals" in .agents/flow/pipeline.md.
 #   .agents/flow/ticket.sh next      Print the current NEXT again.
 #   .agents/flow/ticket.sh status    Print where the ticket is.
 #
@@ -163,6 +167,65 @@ archive_implementer_logs() {
   mv "$logs"/run-*.log "$dest"/
 }
 
+# --- standing approvals ------------------------------------------------------
+# Checks a "resume --standing <class>" against .agents/local/standing-approvals.md
+# and does what the class allows. Refuses, and keeps the ASK, on anything else.
+standing_refuse() {
+  echo "resume --standing $standing refused: $*"
+  print_next
+  exit 2
+}
+standing_resume() {
+  local sa=".agents/local/standing-approvals.md" words changed other out appr
+  [ -f "$sa" ] || standing_refuse "there is no $sa. Ask the person."
+  sa_who="$(sed -n 's/^Approved by: *//p' "$sa" | head -n 1)"
+  words="$(sed -n "s/^Owner's words: *//p" "$sa" | head -n 1)"
+  sa_expires="$(sed -n 's/^Expires: *//p' "$sa" | head -n 1 | cut -c1-10)"
+  [ -n "$sa_who" ] && [ -n "$words" ] || standing_refuse "$sa needs \"Approved by:\" and \"Owner's words:\" lines."
+  case "$sa_expires" in
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
+    *) standing_refuse "$sa needs an \"Expires: YYYY-MM-DD\" line." ;;
+  esac
+  if [ "$(date -u +%Y-%m-%d)" \> "$sa_expires" ]; then
+    standing_refuse "the standing approvals expired on $sa_expires. Ask the person."
+  fi
+  grep -qxF -- "- $standing" "$sa" || standing_refuse "$sa doesn't list \"- $standing\". Ask the person."
+  case "$standing" in
+    check-fix)
+      # The fix is committed here, on its own, with an approval file that
+      # quotes the standing approval. The agent's own uncommitted work from
+      # its failed try stays as it is.
+      changed="$( { git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u |
+        grep -E '^\.agents/skills/[^/]+/(check\.sh|tools/[^/]+)$' || true)"
+      [ -n "$changed" ] || standing_refuse "there is no uncommitted change to .agents/skills/<agent>/check.sh or tools/ to record."
+      out="$(.agents/shared/loosen-check.sh 2>&1)" ||
+        standing_refuse "the change could loosen a check, so it needs the person: $(echo "$out" | grep '^FAIL' | sed 's/^FAIL: //' | tr '\n' ' ')"
+      mkdir -p .agents/approvals
+      appr=".agents/approvals/$(date -u +%Y%m%d-%H%M%S)-$id-check-fix.md"
+      {
+        echo "Approved by: $sa_who (standing approval check-fix, expires $sa_expires)"
+        echo "Owner's words: $words"
+        echo "Used for: ticket $id: $text"
+        echo
+        echo "$changed" | while IFS= read -r f; do .agents/shared/approve.sh "$f"; done
+      } > "$appr"
+      # Paths are one per line; check files have no spaces in their names.
+      git add -- $changed "$appr"
+      if ! git commit -q -m "$id: check fix under standing approval check-fix" \
+           -m "Decision: standing approval check-fix ($sa_who, expires $sa_expires): $text" -- $changed "$appr" > /dev/null 2>&1; then
+        git reset -q -- $changed "$appr"
+        rm -f "$appr"
+        standing_refuse "the commit was refused, most likely by the pre-commit hook."
+      fi
+      committed=1 ;;
+    rerun-after-fix)
+      echo "$text" | grep -qi 'cause:' ||
+        standing_refuse "name the cause: --decision \"cause: <what the check did differently, and the fix>\""
+      ;;
+    *) standing_refuse "unknown class \"$standing\". The classes are check-fix and rerun-after-fix." ;;
+  esac
+}
+
 # --- start ---------------------------------------------------------------------
 cmd="${1:-}"
 [ "$#" -gt 0 ] && shift
@@ -251,9 +314,11 @@ case "$cmd" in
     exit 0 ;;
   resume)
     text=""
+    standing=""
     while [ "$#" -gt 0 ]; do
       case "$1" in
         --decision) shift; text="${1:-}" ;;
+        --standing) shift; standing="${1:-}" ;;
         *) echo "unknown option $1"; exit 2 ;;
       esac
       shift
@@ -270,6 +335,11 @@ case "$cmd" in
       print_next
       exit 2
     fi
+    committed=0
+    if [ -n "$standing" ]; then
+      standing_resume
+      text="standing approval $standing ($sa_who, expires $sa_expires): $text"
+    fi
     {
       echo "## $(date -u '+%Y-%m-%d %H:%M UTC')"
       echo "ASK: $(get ask)"
@@ -277,7 +347,7 @@ case "$cmd" in
       echo
     } >> ".runs/$id/decisions.md"
     put decision "$text"
-    echo "Decision: $text" >> ".runs/$id/decisions.pending"
+    [ "$committed" -eq 1 ] || echo "Decision: $text" >> ".runs/$id/decisions.pending"
     put ask ""
     put tries 0
     echo "Recorded the decision in .runs/$id/decisions.md."
