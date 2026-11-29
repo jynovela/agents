@@ -19,7 +19,7 @@ new_project() {
   git -C "$p" init -q -b main
   cp "$root/flow/ticket.sh" "$p/.agents/flow/"
   mkdir -p "$p/.agents/shared"
-  cp "$root/shared/hooks-check.sh" "$p/.agents/shared/"
+  cp "$root/shared/hooks-check.sh" "$root/shared/lib.sh" "$root/shared/loosen-check.sh" "$root/shared/approve.sh" "$p/.agents/shared/"
   for a in api-agent test-agent implementer-agent lint-agent docs-agent review-agent security-agent; do
     mkdir -p "$p/.agents/skills/$a"
     echo "# $a" > "$p/.agents/skills/$a/SKILL.md"
@@ -151,6 +151,67 @@ expect "commit records decisions" "Decision: owner: go on" "$msg"
 out="$(t next)"
 case "$out" in *"The person answered"*) say_fail "resume: the decision stayed in the next agent's prompt" ;; esac
 echo "ok: resume after a decision"
+
+# 3c. A standing approval lets the coordinator go on without a fresh answer,
+# but only for a listed, unexpired class, and a check fix only when it
+# doesn't loosen the check.
+proj="$tmp/standing"; new_project "$proj"
+t start ITEM-9 >/dev/null
+FAIL_CHECK=test-agent agent 'Mode: Write' >/dev/null
+FAIL_CHECK=test-agent agent 'Mode: Write' >/dev/null
+chk="$proj/.agents/skills/test-agent/check.sh"
+sa="$proj/.agents/local/standing-approvals.md"
+refused() { # $1: label, $2: text the refusal must hold, then the resume arguments
+  local what="$1" want="$2" o c
+  shift 2
+  o="$(t resume "$@")"; c=$?
+  if [ "$c" -eq 0 ]; then say_fail "standing: $what was accepted"; echo "$o" | sed 's/^/    /'; fi
+  expect "standing: $what" "$want" "$o"
+  expect "standing: $what keeps the ASK" "ASK:" "$o"
+}
+commit_sa() { # $1: Expires, $2...: classes
+  local e="$1"; shift
+  mkdir -p "$proj/.agents/local"
+  { echo "Approved by: Juan"; echo "Owner's words: yes, fix check bugs that don't loosen the check"; echo "Expires: $e"; for c in "$@"; do echo "- $c"; done; } > "$sa"
+  git -C "$proj" add .agents/local && git -C "$proj" commit -qm "standing approvals" -- .agents/local
+}
+refused "no file" "there is no .agents/local/standing-approvals.md" --standing check-fix --decision "fix the regex"
+commit_sa 2000-01-01 check-fix rerun-after-fix
+refused "expired" "expired on 2000-01-01" --standing check-fix --decision "fix the regex"
+commit_sa 2999-12-31 rerun-after-fix
+refused "class not listed" "doesn't list \"- check-fix\"" --standing check-fix --decision "fix the regex"
+commit_sa 2999-12-31 check-fix rerun-after-fix
+refused "no fix" "no uncommitted change to .agents/skills" --standing check-fix --decision "fix the regex"
+grep -v 'FAIL: stub' "$chk" > "$chk.x"; cat "$chk.x" > "$chk"; rm "$chk.x"
+refused "a removed failure" "could loosen a check" --standing check-fix --decision "fix the regex"
+git -C "$proj" checkout -q -- .agents/skills/test-agent/check.sh
+sed -i.bak '2i\
+exit 0' "$chk"; rm -f "$chk.bak"
+refused "an early exit 0" "could loosen a check" --standing check-fix --decision "fix the regex"
+git -C "$proj" checkout -q -- .agents/skills/test-agent/check.sh
+echo x >> "$proj/work.txt"; echo "# reads paths literally" >> "$chk"
+out="$(t resume --standing check-fix --decision "the risky-line regex read [id] as a class")"
+code=$?
+[ "$code" -eq 0 ] || say_fail "standing: a good check fix was refused (exit $code)"
+expect "standing check-fix" "NEXT: test-agent" "$out"
+git -C "$proj" log -1 --format=%s | grep -qx 'ITEM-9: check fix under standing approval check-fix' || say_fail "standing: the check fix wasn't committed"
+[ "$(git -C "$proj" show --name-only --format= HEAD | grep -cv '^\.agents/')" = 0 ] || say_fail "standing: the check-fix commit holds files other than the fix and its approval"
+git -C "$proj" status --porcelain | grep -q 'work.txt' || say_fail "standing: the agent's own uncommitted work was committed or lost"
+git -C "$proj" log -1 --format=%B | grep -qF 'Decision: standing approval check-fix (Juan, expires 2999-12-31): the risky-line regex' || say_fail "standing: the commit doesn't quote the standing approval"
+appr="$(ls "$proj"/.agents/approvals/*-ITEM-9-check-fix.md 2>/dev/null | head -1)"
+if [ -n "$appr" ] && grep -q "^Owner's words: yes, fix check bugs" "$appr" \
+   && grep -qxF -- "- .agents/skills/test-agent/check.sh $(git -C "$proj" hash-object .agents/skills/test-agent/check.sh)" "$appr"; then
+  :
+else
+  say_fail "standing: no approval file with the owner's words and the fixed file's hash"
+fi
+grep -qF 'Decision: standing approval check-fix' "$proj/.runs/ITEM-9/decisions.md" || say_fail "standing: decisions.md lacks the standing approval"
+FAIL_CHECK=test-agent agent 'Mode: Write' >/dev/null
+FAIL_CHECK=test-agent agent 'Mode: Write' >/dev/null
+refused "a rerun with no cause" "name the cause" --standing rerun-after-fix --decision "rerun it"
+out="$(t resume --standing rerun-after-fix --decision "cause: a cold app start; fixed by ACCEPT_START")"
+expect "standing rerun-after-fix" "NEXT: test-agent" "$out"
+echo "ok: standing approvals"
 
 # 3d. Each committed step pushes the ticket branch to origin, when there is
 # one. A failed push never stops the ticket. PUSH_BRANCH=0 turns it off.

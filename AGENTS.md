@@ -32,6 +32,7 @@ Stack: Markdown only.
 <!-- TAILOR: Commands that let agents run the whole app locally and check real behavior. Test-Agent needs these; without them it can only write unit tests. Use a throwaway local database, never a shared or production one. Write "None" for anything the project doesn't have. See `.agents/setup/README.md`. For Test accounts, Simulate switch, and Components page, see .agents/setup/demo-data.md. -->
 
 - Start the app (returns once it's healthy): None
+- Acceptance app (a server that doesn't watch files; returns once healthy): None
 - Stop the app: None
 - Health check: None
 - Base URL: None

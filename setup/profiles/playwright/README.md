@@ -23,6 +23,38 @@ the `UNIT_` lines of your unit test runner's profile, such as `vitest`
   tickets run in parallel worktrees, also set `SERIAL_CMD` (see "Parallel
   tickets" in `.agents/flow/pipeline.md`).
 
+## The app under test
+
+Run the acceptance tests against a server that doesn't watch files. A dev
+server like `next dev` recompiles and reloads open pages when a file
+changes, and during a check run files change all the time: reset scripts
+rewrite `.env.local`, other tickets' tests generate files, and the check
+writes logs. A page that reloads mid-test fails with errors like
+`Execution context was destroyed`, and a rerun by hand often passes.
+
+1. Write a start script for a production build, like `dev/start-accept.sh`
+   that runs `next build && next start` in the background and returns once
+   the health check passes. Make `dev/stop.sh` stop it too. Put it in
+   `AGENTS.md` as "Acceptance app".
+2. In `.agents/local/implementer-agent.sh` and `.agents/local/test-agent.sh`:
+
+   ```sh
+   ACCEPT_START='dev/start-accept.sh'
+   APP_LOG='.dev/app.log'
+   ```
+
+   Set `APP_LOG` to the file the start scripts write the app's output to.
+   The checks then print any line matching `RELOAD_PATTERN` (compiles,
+   reloads, restarts) that the app logs while the tests run.
+
+A build takes about a minute for each start, and the Implementer check
+starts the app twice. If that is too slow, leave `ACCEPT_START` empty and
+keep `APP_LOG` set, so a reload at least shows up in the check output.
+
+Tests and reset scripts must not write inside `src/`, or to files the dev
+server watches (`.env*`, `next-env.d.ts`, `next.config.*`), while the app
+runs. A test that needs generated files writes them to a temp folder.
+
 ## When there are no tests yet
 
 Playwright prints `Error: No tests found` and exits with code 1, so CI

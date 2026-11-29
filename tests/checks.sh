@@ -553,6 +553,41 @@ export RUNNER=playwright UNIT_RUNNER=vitest
 t="$tmp/tpl-playwright"
 run_impl "$t" pass PASS "playwright implementer, PASS_LINE='ok *\$'" fail "doesn't match PASS_LINE" "PASS_LINE='ok *\$'"
 
+# ---- ACCEPT_START and the app log --------------------------------------------
+# Acceptance runs start the app with ACCEPT_START (a server that doesn't watch
+# files), not DEV_START. Reload lines the app logs during the tests are
+# printed, so a page lost to a recompile shows in the check output.
+
+echo "== ACCEPT_START and app reloads"
+export RUNNER=unittest UNIT_RUNNER=unittest STARTS_LOG="$tmp/starts.log"
+t="$tmp/tpl-none"
+accept_setting="ACCEPT_START='touch \"\$STUB_UP\"; echo accept >> \"\$STARTS_LOG\"'; DEV_START='touch \"\$STUB_UP\"; echo dev >> \"\$STARTS_LOG\"'; APP_LOG='logs/app.log'; ACCEPT_CMD='mkdir -p logs; echo \"Compiling /items/[id] ...\" >> logs/app.log; \"\$STUB\" accept'"
+starts_only_accept() { # $1: label
+  # The implementer check may start the dev server again at the end, to leave
+  # it as it found it; every acceptance run must use ACCEPT_START.
+  if [ -s "$STARTS_LOG" ] && ! sed '$ { /^dev$/d; }' "$STARTS_LOG" | grep -qv '^accept$'; then
+    ok "$1: the app was started with ACCEPT_START only"
+  else
+    say_fail "$1: the app should start with ACCEPT_START only; starts were: $(tr '\n' ' ' < "$STARTS_LOG" 2>/dev/null)"
+  fi
+}
+shows_reload() { # $1: label
+  if echo "$out" | grep -q 'recompiled or reloaded' && echo "$out" | grep -qF 'Compiling /items/[id]'; then
+    ok "$1: the reload line from the app log is printed"
+  else
+    say_fail "$1: the check should print the app's reload line. Its output:"; echo "$out" | tail -15 | sed 's/^/    /'
+  fi
+}
+rm -f "$STARTS_LOG"
+run_impl "$t" pass PASS "implementer with ACCEPT_START" pass "" "$accept_setting"
+starts_only_accept "implementer"
+shows_reload "implementer"
+rm -f "$STARTS_LOG"
+run_test "$t" pass PASS "test-agent with ACCEPT_START" pass "" "$accept_setting"
+starts_only_accept "test-agent"
+shows_reload "test-agent"
+unset STARTS_LOG
+
 # ---- PREPARE_CMD readies the temporary checkout ------------------------------
 
 echo "== PREPARE_CMD"
