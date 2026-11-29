@@ -55,6 +55,13 @@ UNIT_FAIL_PATTERN=''
 # Set it to '' when nothing is needed.
 PREPARE_CMD='if [ -d "$REPO_DIR/node_modules" ]; then cp -al "$REPO_DIR/node_modules" . 2>/dev/null || { rm -rf node_modules; cp -a "$REPO_DIR/node_modules" .; }; fi'
 
+# TAILOR: an added test line that starts a test runner (extended regex), and
+# the test file name that must be on the same line. A test that runs a whole
+# folder or suite runs other tickets' tests too, and on a ticket branch those
+# are red by design, so the next ticket would break it.
+SPAWN_PATTERN='((^|[^A-Za-z])(npx|pnpm|yarn|bunx) |exec[A-Za-z]*\(|spawn[A-Za-z]*\(|subprocess\.|python3? -m ).*(playwright|vitest|jest|pytest|unittest)'
+SPAWN_FILE_PATTERN='[^ /"'"'"',]+\.(spec|test)\.[cm]?[jt]sx?|test_[^ /"'"'"',]*\.py|[^ /"'"'"',]+_test\.(py|go)|__filename|__file__|import\.meta\.url'
+
 # Project settings. A value set in .agents/local/test-agent.sh replaces the one
 # in this script. install.sh never changes that file.
 if [ -f .agents/local/test-agent.sh ]; then . .agents/local/test-agent.sh; fi
@@ -121,6 +128,8 @@ for f in $tests_changed; do
   [ -n "$hit" ] && say_fail "skip or disable marker added in $f, diff lines: $hit" && found=1
   hit="$(echo "$added" | grep -E -- "$TRIVIAL_PATTERN" | cut -d: -f1 | tr '\n' ' ' || true)"
   [ -n "$hit" ] && say_fail "assert that can't fail, or swallowed error, added in $f, diff lines: $hit" && found=1
+  hit="$(echo "$added" | grep -E -- "$SPAWN_PATTERN" | grep -Ev -- "$SPAWN_FILE_PATTERN" | cut -d: -f1 | tr '\n' ' ' || true)"
+  [ -n "$hit" ] && say_fail "a test in $f runs the test runner on a folder or the whole suite, diff lines: $hit. Run it on this ticket's test file only, named on the same line." && found=1
   n="$(echo "$added" | grep -cE -- "$MOCK_PATTERN" || true)"
   if [ "$n" -gt 0 ]; then
     if echo "$f" | grep -Eq "$ACCEPT_PATH"; then

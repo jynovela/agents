@@ -103,6 +103,12 @@ propose, and don't make them:
 - Write PASS for a criterion you didn't run.
 - Use a shared, staging, or production database or service.
 - Test behavior that isn't in the ticket's acceptance criteria or the code.
+- Start the test runner from a test on a folder, the whole suite, or another
+  ticket's files. On a ticket branch, the next ticket's new tests are red by
+  design, so such a test breaks every later ticket. When a criterion is about
+  the test command itself, run it on this ticket's test file only, and name
+  the file on the same line, like
+  `spawnSync("npx", ["playwright", "test", "acceptance/api/dri28.spec.ts"])`.
 
 ## Procedure: Write mode
 
