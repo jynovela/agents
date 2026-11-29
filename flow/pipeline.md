@@ -136,6 +136,7 @@ only these classes:
 | Class | What it lets the coordinator do on an ASK |
 | ----- | ----------------------------------------- |
 | `check-fix` | Fix a bug in `.agents/skills/<agent>/check.sh` or its `tools/` that wrongly fails a correct report, when the fix doesn't loosen the check. |
+| `seed-add` | Add new rows to a seed data file (`SEED_FILES` in `.agents/local/ticket.sh`, by default any `seed*.sql`) when a step stopped because it needs test data. Only new `INSERT` rows: no line removed or changed, no other statement. |
 | `rerun-after-fix` | Rerun a step that failed its check, once the cause is named and fixed. |
 
 Write their answer to `.agents/local/standing-approvals.md`, with an expiry
@@ -148,6 +149,7 @@ Owner's words: <their answer, quoted>
 Expires: 2026-11-30
 
 - check-fix
+- seed-add
 - rerun-after-fix
 ```
 
@@ -157,6 +159,7 @@ class:
 
 ```sh
 .agents/flow/ticket.sh resume --standing check-fix --decision "<the bug, and the fix>"
+.agents/flow/ticket.sh resume --standing seed-add --decision "<which criterion needs the rows>"
 .agents/flow/ticket.sh resume --standing rerun-after-fix --decision "cause: <what the check did differently, and the fix>"
 ```
 
@@ -165,7 +168,10 @@ doesn't list the class. For `check-fix` it runs
 `.agents/shared/loosen-check.sh`, which refuses a change that removes a
 line that fails the run or adds an `exit 0`, and then commits the fix on
 its own, with an approval file that quotes the standing approval. For
-`rerun-after-fix` the decision must start with the cause. Every use is
+`seed-add`, write the rows into the seed file first. It refuses a removed
+or changed line, or an added line that starts any statement but `INSERT`,
+and then commits the seed file on its own. For `rerun-after-fix` the
+decision must start with the cause. Every use is
 recorded in `.runs/<id>/decisions.md` and the commit message. Anything
 else still waits for the person.
 

@@ -211,6 +211,31 @@ FAIL_CHECK=test-agent agent 'Mode: Write' >/dev/null
 refused "a rerun with no cause" "name the cause" --standing rerun-after-fix --decision "rerun it"
 out="$(t resume --standing rerun-after-fix --decision "cause: a cold app start; fixed by ACCEPT_START")"
 expect "standing rerun-after-fix" "NEXT: test-agent" "$out"
+# seed-add: new rows in a seed file, nothing else.
+printf '%s\n' "INSERT INTO items VALUES (1);" > "$proj/seed.sql"
+git -C "$proj" add seed.sql && git -C "$proj" commit -qm "seed" -- seed.sql
+FAIL_CHECK=test-agent agent 'Mode: Write' >/dev/null
+FAIL_CHECK=test-agent agent 'Mode: Write' >/dev/null
+refused "seed-add not listed" "doesn't list \"- seed-add\"" --standing seed-add --decision "item 2 for C2"
+commit_sa 2999-12-31 check-fix seed-add rerun-after-fix
+refused "seed-add with no change" "no uncommitted change to a seed file" --standing seed-add --decision "item 2 for C2"
+: > "$proj/seed.sql"
+refused "seed-add that removes a row" "removed or changed lines" --standing seed-add --decision "item 2 for C2"
+git -C "$proj" checkout -q -- seed.sql
+echo "DELETE FROM items;" >> "$proj/seed.sql"
+refused "seed-add that deletes" "isn't a new row" --standing seed-add --decision "item 2 for C2"
+git -C "$proj" checkout -q -- seed.sql
+echo "INSERT INTO items VALUES (2); DROP TABLE users;" >> "$proj/seed.sql"
+refused "seed-add with a second statement" "isn't a new row" --standing seed-add --decision "item 2 for C2"
+git -C "$proj" checkout -q -- seed.sql
+echo "INSERT INTO items VALUES (2);" >> "$proj/seed.sql"
+out="$(t resume --standing seed-add --decision "C2 needs item 2 in the seed data")"
+code=$?
+[ "$code" -eq 0 ] || say_fail "standing: a seed row was refused (exit $code)"
+expect "standing seed-add" "NEXT: test-agent" "$out"
+git -C "$proj" log -1 --format=%s | grep -qx 'ITEM-9: seed rows under standing approval seed-add' || say_fail "standing: the seed row wasn't committed"
+[ "$(git -C "$proj" show --name-only --format= HEAD)" = "seed.sql" ] || say_fail "standing: the seed-add commit holds files other than seed.sql"
+git -C "$proj" status --porcelain | grep -q 'work.txt' || say_fail "standing: seed-add committed or lost the agent's own work"
 echo "ok: standing approvals"
 
 # 3d. Each committed step pushes the ticket branch to origin, when there is
