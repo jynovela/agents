@@ -217,6 +217,28 @@ elif ! grep -q 'session-start\.sh' "$target/.claude/settings.json"; then
   echo "ADD BY HAND: .claude/settings.json has no SessionStart hook. Add the one in \"Session start\" in .agents/setup/lint.md."
 fi
 
+# Record which library commit this is, so a project can tell how old its
+# copy is, and warn when this clone is behind its origin/main.
+lib_commit="unknown"
+lib_date=""
+if git -C "$here" rev-parse --verify -q HEAD >/dev/null 2>&1; then
+  lib_commit="$(git -C "$here" rev-parse HEAD)"
+  lib_date="$(git -C "$here" log -1 --format=%cs HEAD)"
+  [ -z "$(git -C "$here" status --porcelain -- agents skills shared setup flow install.sh 2>/dev/null)" ] ||
+    lib_commit="$lib_commit plus uncommitted changes"
+fi
+{
+  echo "Agents library commit: $lib_commit"
+  echo "Commit date: ${lib_date:-unknown}"
+  echo "Installed: $(date -u '+%Y-%m-%d %H:%M UTC')"
+} > "$target/.agents/VERSION"
+echo
+echo "Agents library: ${lib_commit%% *} (${lib_date:-unknown}), recorded in .agents/VERSION."
+behind="$(git -C "$here" rev-list --count HEAD..origin/main 2>/dev/null || true)"
+if [ -n "$behind" ] && [ "$behind" -gt 0 ]; then
+  echo "WARNING: this agents clone is $behind commits behind origin/main, as of its last fetch. Run \"git pull\" in $here, then install again."
+fi
+
 if [ "$update" -eq 1 ]; then
   echo
   echo "This was an update. Settings in .agents/local/ were kept."
