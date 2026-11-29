@@ -98,3 +98,42 @@ Start the agent it names with the prompt it prints. When the agent is done:
 
 Repeat until it prints `DONE` or `ASK`. `ticket.sh next` prints the current
 step again, and `ticket.sh status` shows the whole run.
+
+## Parallel tickets
+
+`ticket.sh` runs one ticket per checkout. To run several tickets at once,
+give each one its own:
+
+- **Git worktree.** `git worktree add ../app-item-12 -b ticket/ITEM-12 main`,
+  then run `ticket.sh` inside it.
+- **Dependency install.** Run `npm ci` (or `pip install -r
+  requirements.txt` in a new virtual environment) in each worktree. Don't
+  symlink `node_modules` from another worktree: Turbopack refuses a
+  symlink, and two tickets that add packages would share one folder.
+- **Port.** Start each app on its own port, and point that worktree's
+  "Base URL", start, and health commands at it.
+
+Services the worktrees share, like one test database, need the tests to
+take turns. Set `SERIAL_CMD` in `.agents/local/implementer-agent.sh` and
+`.agents/local/test-agent.sh`, with the same lock path in every worktree:
+
+```sh
+SERIAL_CMD='.agents/shared/serial.sh /tmp/myapp-db.lock --'
+```
+
+The checks then run every test command through it, one at a time across
+worktrees. Put the same prefix in the "Reset test data" command in
+`AGENTS.md`, so a reset by hand waits too. A reset run by the tests,
+inside the lock, doesn't wait for it again.
+
+`serial.sh` locks with a folder, so it needs no install and works on macOS
+and Linux. The lock is released when the test command exits, even when
+the command started a dev server in the background. `flock -o <lockfile>`
+works too where it is installed (macOS needs `brew install flock`), but
+keep the `-o`: without it, a server the tests start inherits the lock and
+holds it until the server stops, so every other worktree waits forever.
+The start command in `DEV_START` is never prefixed, for the same reason.
+
+When the tests reset shared data, run them in one process too. In
+Playwright, set `workers: 1` in `playwright.config.ts`; see
+`.agents/setup/profiles/playwright/README.md`.

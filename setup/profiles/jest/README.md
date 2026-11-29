@@ -27,6 +27,23 @@ and runs `npm ci` if that fails. Change `npm ci` to `pnpm install
 --frozen-lockfile` or `yarn install --frozen-lockfile` if the project uses
 those.
 
+## Environment variables
+
+Implementer-Agent may not change the test runner's config, so load the
+project's env file there once, at setup, instead of in every test file.
+Add these lines to the top of `jest.config.js` (Node 20.12 or newer):
+
+```js
+const { existsSync } = require("node:fs");
+if (existsSync(".env.local")) process.loadEnvFile(".env.local");
+```
+
+In a `jest.config.ts` or an ES module config, use `import { existsSync }
+from "node:fs";` for the first line.
+
+Change `.env.local` to the file the project uses. The test processes the
+runner starts inherit the variables. Never commit the env file.
+
 ## Other settings for this stack
 
 - Set `UNIT` in `.agents/local/lint-agent.sh`, and the "Unit tests" line

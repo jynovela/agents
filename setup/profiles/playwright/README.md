@@ -18,8 +18,10 @@ the `UNIT_` lines of your unit test runner's profile, such as `vitest`
   with spaces can't be matched.
 - Keep acceptance tests in `acceptance/` or `e2e/`, so Test-Agent's check
   knows them.
-- Set `workers: 1` in `playwright.config.ts` when the tests share one
-  database. Two workers reset it under each other.
+- Set `workers: 1` in `playwright.config.ts` when the tests reset shared
+  data, like one database. Two workers reset it under each other. When
+  tickets run in parallel worktrees, also set `SERIAL_CMD` (see "Parallel
+  tickets" in `.agents/flow/pipeline.md`).
 
 ## When there are no tests yet
 
@@ -48,6 +50,20 @@ one. Change `npm ci` to `pnpm install --frozen-lockfile` or `yarn install
 --frozen-lockfile` if the project uses those. If the browsers aren't
 installed, run `npx playwright install chromium` once, after asking the
 user.
+
+## Environment variables
+
+Implementer-Agent may not change the test runner's config, so load the
+project's env file there once, at setup, instead of in every test file.
+Add these lines to the top of `playwright.config.ts` (Node 20.12 or newer):
+
+```ts
+import { existsSync } from "node:fs";
+if (existsSync(".env.local")) process.loadEnvFile(".env.local");
+```
+
+Change `.env.local` to the file the project uses. The test processes the
+runner starts inherit the variables. Never commit the env file.
 
 ## Other settings for this stack
 

@@ -6,9 +6,13 @@
 # fail). A fourth run reports the failing test honestly (it must pass).
 # Then it checks PREPARE_CMD: the implementer check reruns the tests in a
 # temporary checkout, which lacks untracked files like node_modules.
+# Then SERIAL_CMD: two implementer checks run at once against one stand-in
+# database must take turns. Last, the implementer may add packages to
+# package.json, package-lock.json, and requirements*.txt, and nothing else.
 # Usage: tests/checks.sh
 # It works in a temporary folder and changes nothing in this repo. It needs
-# no Node, Python test runner, or network: stub commands print the output.
+# node (for the package.json check), but no test runner or network: stub
+# commands print the output.
 
 set -uo pipefail
 
@@ -328,6 +332,16 @@ if [ -n "${STUB_NEEDS:-}" ] && [ ! -e "$STUB_NEEDS" ]; then
   echo "Error: Cannot find $STUB_NEEDS"
   exit 1
 fi
+# STUB_EXCLUSIVE stands for a shared test database: a second copy that runs
+# while the first one does fails, as a reset under a running test would.
+if [ -n "${STUB_EXCLUSIVE:-}" ]; then
+  if ! mkdir "$STUB_EXCLUSIVE" 2>/dev/null; then
+    echo "Error: another test run is using the database"
+    exit 1
+  fi
+  trap 'rmdir "$STUB_EXCLUSIVE"' EXIT
+  sleep 1
+fi
 if [ "$1" = unit ]; then
   cat "$SAMPLES/$UNIT_RUNNER-unit.txt"
   exit 0
@@ -398,9 +412,17 @@ evidence() {
 
 # Writes an Implementer-Agent report. $1 is what it says test_c2 does after
 # the change: PASS or FAIL.
+# DEP_FILES lists dependency files the change adds packages to.
 impl_report() {
-  local unit
+  local unit f plan="" files="" security="not needed | no risky lines"
   unit="$(sed -n 's/^UNIT_SUMMARY //p' logs/implementer/run-1.log | tail -1)"
+  for f in ${DEP_FILES:-}; do
+    plan="$plan- $f | for: C1 | add a package
+"
+    files="$files- $f | +1 -0
+"
+    security="needed | new packages"
+  done
   cat > agent-report.md <<EOF
 ### Implementer-Agent report
 
@@ -412,8 +434,10 @@ Criteria:
 - C2: lists items | test: test_c2_lists_items | before: FAIL | after: $1 | evidence: $(evidence test_c2_lists_items)
 Plan:
 - src/feature.txt | for: C1, C2 | add the feature
+$plan
 Files changed:
 - src/feature.txt | +1 -0
+$files
 Unit tests:
 - after: $unit
 Failing tests (not fixed):
@@ -426,7 +450,7 @@ Handoffs:
 - Lint-Agent: not needed | no lintable files
 - API-Agent: not needed | no interface lines
 - Docs-Agent: not needed | no user-visible lines
-- Security-Agent: not needed | no risky lines
+- Security-Agent: $security
 - Review-Agent: needed | every change gets a review
 Security flags:
 - None
@@ -483,9 +507,9 @@ run_impl() {
   cd "$tmp" || exit 1
 }
 
-# Runs the Test-Agent check. Same arguments as run_impl, without $7.
+# Runs the Test-Agent check. Same arguments as run_impl.
 run_test() {
-  project "$1" tests-1
+  project "$1" tests-1 "${7:-}"
   mkdir -p acceptance
   echo "Notes for test_c1_adds_item and test_c2_lists_items." > acceptance/notes.txt
   test_report "$3"
@@ -556,6 +580,142 @@ export RUNNER=unittest UNIT_RUNNER=unittest STUB_NEEDS=.venv/marker
 run_impl "$t" pass PASS "untracked .venv, PREPARE_CMD links it" pass "" "PREPARE_CMD='ln -s \"\$REPO_DIR/.venv\" .venv'"
 run_impl "$t" pass PASS "untracked .venv, default PREPARE_CMD" fail "no acceptance test with that name ran on HEAD"
 unset STUB_NEEDS
+
+# ---- SERIAL_CMD: parallel tickets take turns with a shared database ---------
+
+echo "== SERIAL_CMD"
+export RUNNER=unittest UNIT_RUNNER=unittest
+t="$tmp/tpl-none"
+
+# Runs two implementer checks at once, in two projects with their own app
+# (STUB_UP) but one database (STUB_EXCLUSIVE). $1: label, $2: pass or fail
+# for the pair, $3: failure text (an extended regex), $4: extra setting line.
+run_pair() {
+  local i p1 p2 s1 s2 o1 o2
+  for i in 1 2; do
+    project "$t" ticket-1 "$4"
+    echo "done" > src/feature.txt
+    STUB_UP="$tmp/app-up-$i" CASE=pass .agents/skills/implementer-agent/tools/implementer-run.sh tests > /dev/null 2>&1
+    impl_report PASS
+    eval "p$i=\"\$p\""
+    cd "$tmp" || exit 1
+  done
+  rm -rf "$tmp/db-in-use"
+  for i in 1 2; do
+    eval "cd \"\$p$i\"" || exit 1
+    (STUB_UP="$tmp/app-up-$i" STUB_EXCLUSIVE="$tmp/db-in-use" CASE=pass \
+      .agents/skills/implementer-agent/check.sh agent-report.md main > "$tmp/check-$i.out" 2>&1
+     echo "$?" > "$tmp/check-$i.status") &
+    cd "$tmp" || exit 1
+  done
+  wait
+  s1="$(cat "$tmp/check-1.status")" s2="$(cat "$tmp/check-2.status")"
+  o1="$(cat "$tmp/check-1.out")" o2="$(cat "$tmp/check-2.out")"
+  if [ "$2" = pass ]; then
+    expect "$1, first check" pass "" "$s1" "$o1"
+    expect "$1, second check" pass "" "$s2" "$o2"
+  elif { [ "$s1" -ne 0 ] && echo "$o1" | grep -Eq "$3"; } || { [ "$s2" -ne 0 ] && echo "$o2" | grep -Eq "$3"; }; then
+    ok "$1: a check failed as it should"
+  else
+    say_fail "$1: wanted a check to fail with \"$3\", got exits $s1 and $s2"
+  fi
+}
+
+run_pair "two checks at once, no SERIAL_CMD" fail "is not run|no acceptance test with that name ran" ""
+run_pair "two checks at once, SERIAL_CMD" pass "" "SERIAL_CMD='.agents/shared/serial.sh $tmp/db.lock --'"
+STUB_EXCLUSIVE="$tmp/db-in-use" run_test "$t" pass PASS "test-agent, SERIAL_CMD" pass "" \
+  "SERIAL_CMD='.agents/shared/serial.sh $tmp/db.lock --'"
+
+serial="$root/shared/serial.sh"
+# A server the command starts in the background must not keep the lock.
+bg="$(SERIAL_WAIT=3 "$serial" "$tmp/bg.lock" -- sh -c 'sleep 30 > /dev/null 2>&1 & echo $!')"
+if SERIAL_WAIT=3 "$serial" "$tmp/bg.lock" -- true 2> /dev/null; then
+  ok "serial.sh: a background server doesn't keep the lock"
+else
+  say_fail "serial.sh: the lock was still held after the command exited, by its background server"
+fi
+[ -n "$bg" ] && kill "$bg" 2> /dev/null
+# A lock left by a process that is gone is removed.
+mkdir "$tmp/stale.lock" && echo 999999 > "$tmp/stale.lock/pid"
+if SERIAL_WAIT=3 "$serial" "$tmp/stale.lock" -- true 2> /dev/null; then
+  ok "serial.sh: a stale lock is removed"
+else
+  say_fail "serial.sh: a lock from a process that is gone wasn't removed"
+fi
+# A command inside the lock, like a reset inside the tests, doesn't wait for it.
+if SERIAL_WAIT=2 "$serial" "$tmp/in.lock" -- "$serial" "$tmp/in.lock" -- true 2> /dev/null; then
+  ok "serial.sh: a command inside the lock runs"
+else
+  say_fail "serial.sh: a command inside the lock waited for it"
+fi
+out="$("$serial" "$tmp/st.lock" -- sh -c 'exit 3')"
+[ "$?" -eq 3 ] && ok "serial.sh: keeps the command's exit code" || say_fail "serial.sh: lost the command's exit code"
+
+# ---- Implementer may add packages, and nothing else -------------------------
+
+echo "== Dependency files"
+export RUNNER=vitest UNIT_RUNNER=vitest
+t="$tmp/tpl-vitest"
+
+pkg() { # $1: scripts.test, $2: left-pad version, $3: extra dependency line
+  cat > package.json <<EOF
+{
+  "name": "app",
+  "version": "1.0.0",
+  "scripts": { "test": "$1" },
+  "dependencies": {
+    "left-pad": "$2"$3
+  },
+  "devDependencies": { "vitest": "3.2.7" }
+}
+EOF
+}
+lock() { # $1: left-pad version, $2: extra package entry
+  cat > package-lock.json <<EOF
+{
+  "name": "app",
+  "lockfileVersion": 3,
+  "packages": {
+    "": { "name": "app" },
+    "node_modules/left-pad": { "version": "$1" },$2
+    "node_modules/vitest": { "version": "3.2.7" }
+  }
+}
+EOF
+}
+
+# Runs the implementer check on a change to the dependency files. $1: label,
+# $2: pass or fail, $3: failure text. The command in $4 changes the files.
+run_dep() {
+  project "$t" ticket-1
+  pkg "vitest run" 1.3.0 ""
+  lock 1.3.0 ""
+  printf 'requests==2.32.3\n' > requirements.txt
+  git add -A && git commit -q -m deps
+  echo "done" > src/feature.txt
+  eval "$4"
+  DEP_FILES="$(git diff --name-only HEAD | grep -v '^src/' | tr '\n' ' ')"
+  CASE=pass .agents/skills/implementer-agent/tools/implementer-run.sh tests > /dev/null 2>&1
+  DEP_FILES="$DEP_FILES" impl_report PASS
+  out="$(CASE=pass .agents/skills/implementer-agent/check.sh agent-report.md main 2>&1)"
+  expect "$1" "$2" "$3" "$?" "$out"
+  cd "$tmp" || exit 1
+}
+
+newdep=',
+    "is-number": "7.0.0"'
+newlock='
+    "node_modules/is-number": { "version": "7.0.0" },'
+run_dep "add a package" pass "" "pkg 'vitest run' 1.3.0 '$newdep'; lock 1.3.0 '$newlock'"
+run_dep "add a Python package" pass "" "echo 'httpx==0.27.2' >> requirements.txt"
+run_dep "change scripts" fail 'package.json changes "scripts"' "pkg 'vitest run --bail' 1.3.0 ''"
+run_dep "remove a package" fail "package.json removes left-pad from dependencies" \
+  "sed 's/\"left-pad\": \"1.3.0\"/\"other\": \"1.0.0\"/' package.json > p.tmp && mv p.tmp package.json"
+run_dep "bump a package" fail "package.json changes left-pad in dependencies from 1.3.0 to 1.3.1" "pkg 'vitest run' 1.3.1 ''"
+run_dep "bump a package in the lockfile only" fail "package-lock.json changes node_modules/left-pad from 1.3.0 to 1.3.1" \
+  "pkg 'vitest run' 1.3.0 '$newdep'; lock 1.3.1 '$newlock'"
+run_dep "bump a Python package" fail "requirements.txt already lists requests" "echo 'requests==2.33.0' >> requirements.txt"
+run_dep "change a Python line" fail "requirements.txt removes or changes a line" "echo 'requests>=2' > requirements.txt"
 
 if [ "$fail" -ne 0 ]; then
   echo "RESULT: FAIL"
