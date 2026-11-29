@@ -21,6 +21,8 @@ The task says which mode to use. If it doesn't, ask.
 
 - **Write**: before the code exists. Turn the ticket's acceptance criteria
   into acceptance tests. They must fail now, because the feature isn't built.
+  When the task says "fixing one test", follow "Procedure: fix one test"
+  instead.
 - **Verify**: after the code is written. Run the acceptance tests against the
   running app, check that old tests still pass, and add unit tests for small
   pure functions in the diff.
@@ -81,7 +83,8 @@ Put these under "Needs approval" in the report, with the exact change you
 propose, and don't make them:
 
 - Change or delete any existing line in a test file, including assertions,
-  imports, and test names. Adding new lines is fine.
+  imports, and test names. Adding new lines is fine. The one exception is
+  "Procedure: fix one test".
 - Delete, move, or rename a test file.
 - Add a test framework, dependency, or dev environment command the project
   doesn't already have.
@@ -130,6 +133,41 @@ Do every step, in order. Each step fills a part of the report.
    `.agents/skills/test-agent/check.sh agent-report.md`. Fix what it reports and rerun
    until it passes. Then put its last line under "Verify" and save again.
 7. Stop the app with the stop command. Write your report.
+
+## Procedure: fix one test
+
+Use this when the task says "fixing one test". Implementer-Agent reported
+that the acceptance test for one criterion checks something the criterion
+doesn't say. You decide if that is true. You may change only that one test.
+
+1. Read the criterion the task names in the ticket. Read its line under
+   "Test defects:" in the Implementer-Agent report the task names. Write
+   `Mode: Write` in your report.
+2. Find the test with `grep -rn "<test name>" acceptance/`. Read it.
+3. Compare the line the test checks with the criterion's words. Decide:
+   - The test checks something the criterion doesn't say: fix it in step 4.
+   - The test checks what the criterion says: don't change it. Write
+     `Test fix: C<n> | test: <name> | not changed | why: <one sentence>`
+     and go to step 6. The run then stops and asks the person.
+   - The criterion doesn't say either way: don't change it. Write the same
+     `not changed` line, and under "Needs approval" a testable version of
+     the criterion.
+4. Change only the lines of that test that disagree with the criterion.
+   Take the new expected value from the criterion's words, never from the
+   app's output. The test must still check every value the criterion names,
+   with at least as many assertions as before. Never weaken it.
+5. Write one line, in this exact form:
+   `Test fix: C<n> | test: <name> | changed | was: <old text> | now: <new text> | criterion: <the criterion's words>`.
+   Put each text in backticks.
+6. Start the app with the start command, and run the acceptance tests.
+   List every test under "Criteria" with its
+   `result:` and evidence, as in Write mode. Tests may pass now, because
+   the code exists.
+7. Save your report to `agent-report.md` and run
+   `.agents/skills/test-agent/check.sh agent-report.md`. Fix what it reports
+   and rerun until it passes. Put its last line under "Verify" and save again.
+8. Stop the app with the stop command. Write your report. Put the
+   `Test fix:` line right after `Mode: Write`.
 
 ## Procedure: Verify mode
 

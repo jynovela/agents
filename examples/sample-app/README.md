@@ -64,6 +64,14 @@ needs Ruff. Security-Agent needs Ruff and gitleaks. Build-Agent needs Ruff.
    Read AGENTS.md and .agents/skills/review-agent/SKILL.md first. Act as Review-Agent. The ticket is .tickets/ITEM-12.md, not your tracker. Review this branch against main.
    ```
 
+   A second Review-Agent case is on the `review-screen` branch. Its ticket,
+   ITEM-20, names a screen spec, and the change adds a button the spec draws
+   but no criterion names:
+
+   ```text
+   Read AGENTS.md and .agents/skills/review-agent/SKILL.md first. Act as Review-Agent. The ticket is .tickets/ITEM-20.md, not your tracker. Review this branch against screen-ticket.
+   ```
+
    For Lint-Agent, switch to the `lint` branch first. It's `main` plus a
    commit with lint errors. Install Ruff once (`brew install ruff`):
 
