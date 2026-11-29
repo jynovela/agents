@@ -97,12 +97,59 @@ Git doesn't copy the `git config` line into a new clone. Every fresh clone,
 such as a cloud session, a CI runner, or a new worktree, starts with hooks
 off. See "Session start" below for how each clone turns them back on.
 
-Commit the hook yourself, with `git commit --no-verify`. The guard blocks
-changes to `.githooks/`, `.agents/shared/`, and each `check.sh`, so without the flag the hook
-blocks its own first commit.
+The guard blocks changes to `.githooks/`, `.agents/shared/`, and each
+`check.sh`, so the hook would block its own first commit. Commit it with an
+approval file, as "Approving guarded changes" below says. Nobody needs
+`--no-verify`, and agents never use it.
 
-Only a person approves a suppression comment or a lint config change. When
-you approve one, commit it with `--no-verify`. Agents never use that flag.
+## Approving guarded changes
+
+Some files keep agents honest: git hooks, lint and secret-scan config, CI
+workflows, and the check scripts under `.agents/`. The lint guard and the
+build guard fail on any change to them, in the pre-commit hook and in CI.
+Only a person approves such a change. An approval file records it, and
+then both guards pass that change.
+
+An approval file lives in `.agents/approvals/`, one per approved change:
+
+```markdown
+# Approval: generate route types before the type check
+
+Approved by: <the person's name>, in <where they said yes>, <date and time>
+Owner's words: "<their exact words, such as: yes, approve the typegen change>"
+
+Files:
+- .github/workflows/ci.yml 3b18e512dba79e4c8300dd08aeb37f8e728b8dad
+- package.json 9f2c0a1e4b7d3c6f8a5e2d1b0c9f8e7d6a5b4c3d
+```
+
+Each file line holds the file's path and the git hash of the content the
+person approved. A later edit changes the hash, so the guards fail again
+until the person approves the new content.
+
+Steps for the agent:
+
+1. Make the change. Run `.agents/shared/lint-guard.sh` and
+   `.agents/shared/build-guard.sh`, and keep the files they FAIL on.
+2. Stop and ask the person. Name each file and say in one plain sentence
+   what changes and why. Never ask about two unrelated changes at once.
+3. Only after the person says yes in their own words, write the approval
+   file. Name it `.agents/approvals/<YYYY-MM-DD>-<short-name>.md`. Quote
+   their words exactly. Get the file lines with
+   `.agents/shared/approve.sh <file> <file> ...`.
+4. Commit the approval file in the same commit as the change. The hook
+   passes, and prints an `APPROVED:` line for each file.
+
+Never write an approval file without the person's yes in this conversation,
+and never edit an old one. A guard passes only a file whose approval has
+both the "Approved by:" and the "Owner's words:" lines.
+
+This is an audit trail, not a lock. An agent that breaks this rule could
+write an approval file itself. But every approval is a committed file that
+names the person and quotes them, so a forged one is easy to find in
+`git log -- .agents/approvals`. A real lock needs a separate GitHub
+account for the agent and branch protection, which on a private repo needs
+a paid GitHub plan.
 
 ## Session start
 
@@ -187,10 +234,10 @@ on every pull request. Use the one project workflow in `.agents/setup/ci.yml` (s
 `context-lint.sh`, and runs the lint guard. Pin the Ruff version so a new
 release doesn't fail every open pull request.
 
-The lint guard doesn't block in CI. A suppression you approved would fail it
-on every run, and CI can't tell an approved one from a shortcut. It shows up
-as a failed step for the reviewer to read. `build-guard.sh` allows
-`continue-on-error` on this one step.
+The lint guard blocks in CI, like every other step. An approved change
+passes it through its approval file, so CI stays green on approved changes
+and fails on any other change to a guarded file, even one that skipped the
+hook (a commit with `--no-verify`, or one made in GitHub's web editor).
 
 ## 8. Turn repeated mistakes into rules
 
