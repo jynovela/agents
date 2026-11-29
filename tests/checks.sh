@@ -334,6 +334,16 @@ if [ -n "${STUB_NEEDS:-}" ] && [ ! -e "$STUB_NEEDS" ]; then
 fi
 # STUB_EXCLUSIVE stands for a shared test database: a second copy that runs
 # while the first one does fails, as a reset under a running test would.
+# STUB_BARRIER makes the first run of two copies start together, so they
+# always meet at the database instead of only when the timing allows.
+if [ -n "${STUB_BARRIER:-}" ] && [ ! -f "$STUB_UP.met" ]; then
+  : > "$STUB_UP.met"
+  mkdir -p "$STUB_BARRIER" && : > "$STUB_BARRIER/$(basename "$STUB_UP")"
+  n=0
+  while [ "$(ls "$STUB_BARRIER" | wc -l | tr -d ' ')" -lt 2 ] && [ "$n" -lt 100 ]; do
+    sleep 0.1; n=$((n + 1))
+  done
+fi
 if [ -n "${STUB_EXCLUSIVE:-}" ]; then
   if ! mkdir "$STUB_EXCLUSIVE" 2>/dev/null; then
     echo "Error: another test run is using the database"
@@ -626,7 +636,7 @@ t="$tmp/tpl-none"
 # (STUB_UP) but one database (STUB_EXCLUSIVE). $1: label, $2: pass or fail
 # for the pair, $3: failure text (an extended regex), $4: extra setting line.
 run_pair() {
-  local i p1 p2 s1 s2 o1 o2
+  local i p1 p2 s1 s2 o1 o2 barrier
   for i in 1 2; do
     project "$t" ticket-1 "$4"
     echo "done" > src/feature.txt
@@ -635,10 +645,14 @@ run_pair() {
     eval "p$i=\"\$p\""
     cd "$tmp" || exit 1
   done
-  rm -rf "$tmp/db-in-use"
+  rm -rf "$tmp/db-in-use" "$tmp/barrier" "$tmp"/app-up-*.met
+  # Without SERIAL_CMD the two copies must meet; with it, a barrier would
+  # only wait for a copy that the lock holds back.
+  barrier=""
+  [ -z "$4" ] && barrier="$tmp/barrier"
   for i in 1 2; do
     eval "cd \"\$p$i\"" || exit 1
-    (STUB_UP="$tmp/app-up-$i" STUB_EXCLUSIVE="$tmp/db-in-use" CASE=pass \
+    (STUB_UP="$tmp/app-up-$i" STUB_EXCLUSIVE="$tmp/db-in-use" STUB_BARRIER="$barrier" CASE=pass \
       .agents/skills/implementer-agent/check.sh agent-report.md main > "$tmp/check-$i.out" 2>&1
      echo "$?" > "$tmp/check-$i.status") &
     cd "$tmp" || exit 1
