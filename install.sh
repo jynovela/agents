@@ -82,6 +82,8 @@ done
 # An update when agents were installed here before.
 update=0
 [ -d "$target/.agents/skills" ] && update=1
+# The date of the library commit installed before, for the adopt list.
+prev_date="$(sed -n 's/^Commit date: \([0-9-]\{10\}\)$/\1/p' "$target/.agents/VERSION" 2>/dev/null | head -n 1 || true)"
 
 # A block of commands the project changed under a TAILOR comment in an
 # installed SKILL.md is carried into the new SKILL.md. When the new version no
@@ -291,6 +293,18 @@ if [ "$update" -eq 1 ]; then
   echo "Blocks you changed under a TAILOR comment in a SKILL.md were kept (listed above)."
   echo "Any other text you changed inside .agents/skills/ or .claude/agents/ was replaced."
   echo "Run \"git diff .agents .claude\" to see it."
+  echo "An update changes guarded files, so commit it with an approval file: see \"Updating the agents\" in INSTALL.md."
+  # The adopt list: sections dated on or after the commit installed before,
+  # or all of them when that isn't known.
+  adopt="$(awk -v since="${prev_date:-0000-00-00}" '
+    /^## [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/ { show = ($2 >= since) }
+    /^## / && !/^## [0-9]/ { show = 0 }
+    show' "$here/setup/adopt.md")"
+  if [ -n "$adopt" ]; then
+    echo
+    echo "New since your last install, to copy into your own files (.agents/setup/adopt.md):"
+    echo "$adopt"
+  fi
 fi
 
 echo

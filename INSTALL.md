@@ -246,11 +246,34 @@ In any other tool, tell the model which role to read:
 Read AGENTS.md and .agents/skills/docs-agent/SKILL.md first. Act as Docs-Agent. Update the docs for this branch against main.
 ```
 
-To update the agents later, pull the agents repo and run step 4 again. It
-replaces the files under `.agents/` and `.claude/agents/`. It keeps your
-`AGENTS.md` and the settings in `.agents/local/`. A block of commands you
-changed under a `TAILOR` comment in a `SKILL.md` in step 7 is kept, and the
-update names each one it kept. If the new version no longer has that
-comment, the update stops and installs nothing: copy the block, run step 4
-again with `KEEP_TAILORED=0` in front, and put your commands into the new
-version. Any other change inside `.agents/skills/` is replaced.
+## Updating the agents
+
+Update between ticket steps, never while an agent is in the middle of one.
+
+1. Pull the agents repo, then run step 4 again. It replaces the files under
+   `.agents/` and `.claude/agents/`. It keeps your `AGENTS.md`, the settings
+   in `.agents/local/`, your CI workflow, and `.claude/settings.json`.
+2. A block of commands you changed under a `TAILOR` comment in a
+   `SKILL.md` in step 7 is kept, and the update names each one it kept. If
+   the new version no longer has that comment, the update stops and
+   installs nothing: copy the block, run step 4 again with
+   `KEEP_TAILORED=0` in front, and put your commands into the new version.
+   Any other change inside `.agents/skills/` is replaced.
+3. Do every `ADD BY HAND` line the update printed. One is the
+   `SessionStart` hook when the project already had a
+   `.claude/settings.json`.
+4. Read the list under "New since your last install" that the update
+   printed. It comes from `.agents/setup/adopt.md` and names the new
+   settings and lines to copy into `AGENTS.md`, `.agents/local/`, or CI.
+   None of them take effect until you do. Ask the owner about any that
+   change how the project runs, such as `ACCEPT_START`.
+5. Run `.agents/shared/lint-guard.sh` and `.agents/shared/build-guard.sh`.
+   An update changes guarded files, such as the check scripts, so they
+   fail. Ask the owner once, for example "May I commit the agents library
+   update to <commit from .agents/VERSION>?". After their yes, write one
+   approval file for the update, as "Approving guarded changes" in
+   `.agents/setup/lint.md` says, with a line from
+   `.agents/shared/approve.sh` for each file the guards failed on. Commit
+   it together with the update.
+6. Run `.agents/shared/session-start.sh` and `.agents/shared/doctor.sh`,
+   and fix what doctor reports.
