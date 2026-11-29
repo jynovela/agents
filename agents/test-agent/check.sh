@@ -29,6 +29,14 @@ DEV_START='dev/start.sh'
 DEV_STOP='dev/stop.sh'
 DEV_HEALTH='dev/health.sh'
 
+# TAILOR: a prefix for every test command, so tickets that run at the same
+# time in other worktrees take turns with a shared service, like one test
+# database. Empty runs the tests as they are. Example:
+#   SERIAL_CMD='.agents/shared/serial.sh /tmp/myapp-db.lock --'
+# With a prefix, each test command runs in a new bash, so export any
+# variable it uses. The app's start command is never prefixed.
+SERIAL_CMD=''
+
 # TAILOR: extended regexes for the test runner's output. FAIL_PATTERN's second
 # group is a failing test's name; RAN_PATTERN's first group is the name of any
 # test that ran (needs verbose output). UNIT_FAIL_PATTERN works like
@@ -55,6 +63,15 @@ BASE="${BASE:-main}"
 SKIP_PATTERN='unittest\.skip|@skip(If|Unless)?([^A-Za-z]|$)|expectedFailure|pytest\.mark\.(skip|xfail)|pytest\.(skip|xfail)\(|(^|[^A-Za-z_.])(xit|xdescribe|xtest|fit|fdescribe)\(|\.(skip|only|todo)\(|@Disabled|@Ignore|t\.Skip(Now|f)?\('
 TRIVIAL_PATTERN='assertTrue\((True|1)\)|assert (True|1)( |#|$)|expect\(true\)\.toBe\(true\)|except( Exception)?: *pass|catch *\([^)]*\) *\{ *\}'
 MOCK_PATTERN='mock\.patch|patch\(|patch\.object|MagicMock|Mock\(|monkeypatch|jest\.mock|vi\.mock|jest\.spyOn|vi\.spyOn|sinon\.'
+
+# Runs test command $1, after SERIAL_CMD when it is set.
+run_test_cmd() {
+  if [ -n "$SERIAL_CMD" ]; then
+    eval "$SERIAL_CMD bash -c \"\$1\""
+  else
+    eval "$1"
+  fi
+}
 
 failing_in() { echo "$1" | grep -Eo "$FAIL_PATTERN" | sed -E "s/$FAIL_PATTERN/\2/" | sort -u; }
 unit_failing_in() { echo "$1" | grep -Eo "$UNIT_FAIL_PATTERN" | sed -E "s/$UNIT_FAIL_PATTERN/\2/" | sort -u; }
@@ -113,7 +130,7 @@ done
 check_secrets
 
 echo "== Unit tests: $UNIT_CMD"
-unit_out="$(eval "$UNIT_CMD" 2>&1)"
+unit_out="$(run_test_cmd "$UNIT_CMD" 2>&1)"
 unit_status=$?
 echo "$unit_out" | tail -n 3 | sed 's/^/  | /'
 unit_failing="$(unit_failing_in "$unit_out")"
@@ -133,7 +150,7 @@ if [ -n "$unit_failing" ] && git rev-parse --verify -q "$BASE" >/dev/null; then
       out="$(cd "$wt" && export REPO_DIR="$repo_dir" && eval "$PREPARE_CMD" 2>&1)" \
         || say_fail "PREPARE_CMD failed in the temporary checkout. Its last line: $(echo "$out" | tail -1)"
     fi
-    base_failing="$(unit_failing_in "$(cd "$wt" && eval "$UNIT_CMD" 2>&1)")"
+    base_failing="$(unit_failing_in "$(cd "$wt" && run_test_cmd "$UNIT_CMD" 2>&1)")"
     for t in $unit_failing; do
       echo "$base_failing" | grep -qx "$t" && continue
       grep -rqw "$t" "$wt" 2>/dev/null || continue
@@ -164,7 +181,7 @@ else
   if [ -n "$DEV_HEALTH" ] && ! eval "$DEV_HEALTH" >/dev/null 2>&1; then
     if eval "$DEV_START" >/dev/null 2>&1; then started=1; else say_fail "could not start the app with: $DEV_START"; fi
   fi
-  acc_out="$(eval "$ACCEPT_CMD" 2>&1)"
+  acc_out="$(run_test_cmd "$ACCEPT_CMD" 2>&1)"
   echo "$acc_out" | tail -n 3 | sed 's/^/  | /'
   acc_ran="$(echo "$acc_out" | grep -Eo "$RAN_PATTERN" | sed -E "s/$RAN_PATTERN/\1/" | sort -u)"
   acc_failing="$(failing_in "$acc_out")"

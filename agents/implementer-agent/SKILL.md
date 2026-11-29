@@ -28,7 +28,7 @@ Other agents own these. Don't do them. Your report hands them over:
 | Docs: README, `docs/`, CHANGELOG, any `.md` file | Docs-Agent |
 | Security review | Security-Agent |
 | Build scripts, CI | Build-Agent, or a person |
-| Dependencies, seed data, lint config | A person: list under "Needs approval" |
+| Changing or removing a dependency, seed data, lint config | A person: list under "Needs approval" |
 | Reviewing your own change | Review-Agent, on a different model |
 
 ## Fenced files
@@ -44,15 +44,34 @@ if you do:
 - The API spec: `openapi.yaml`, `.api/`, `.spectral.yaml`.
 - CI, hooks, and build scripts: `.github/`, `.githooks/`, `dev/`,
   `scripts/`, `setup/`, `Makefile`, `Dockerfile`.
-- Seed data, lint and test runner config, and dependency files:
-  `seed.sql`, `ruff.toml`, `playwright.config.ts`, `pyproject.toml`,
-  `requirements*.txt`, `package.json`, and the like.
+- Seed data, lint and test runner config, and the dependency files not
+  listed below: `seed.sql`, `ruff.toml`, `playwright.config.ts`,
+  `pyproject.toml`, `poetry.lock`, `go.mod`, and the like.
 - Agent files: `.agents/`, `.claude/`, `AGENTS.md`, `CLAUDE.md`.
 - Docs: any `.md` file except your `agent-report.md`, and `docs/`.
 - `.env` files.
 
 If a criterion needs a change in a fenced file, don't make it. Write it under
 "Needs approval" with the exact change and its owner, and build the rest.
+
+## Dependency files
+
+<!-- TAILOR: keep in sync with ADD_ONLY_DEPS in .agents/skills/implementer-agent/check.sh. -->
+
+When a criterion needs a new package, you may add it to `package.json`,
+`package-lock.json`, or a `requirements*.txt` file that already exists.
+Add only:
+
+- A new entry under `dependencies` or `devDependencies` in `package.json`,
+  with an exact version. Install it with `npm install --save-exact
+  <name>@<version>`, which also updates `package-lock.json`.
+- A new line `<name>==<version>` at the end of a `requirements*.txt` file.
+  Install it with `pip install -r <that file>`.
+
+Never remove a package, change its version, or change `scripts` or any
+other field. The check fails the run if you do. Put those changes under
+"Needs approval". List each changed dependency file in "Plan:" and "Files
+changed:". Security-Agent reviews every new package.
 
 ## Verify commands
 
@@ -82,7 +101,7 @@ allowed.
   `git log`, `git show`, `git branch --show-current`), and
   `git restore <file>` to undo your own change.
 - Not allowed: editing fenced files, deleting or renaming files, package
-  installs, web access, `git commit`, `git push`, `git checkout`,
+  installs other than the two under "Dependency files", web access, `git commit`, `git push`, `git checkout`,
   `git switch`, `git stash`, changing tickets, or any other command.
 
 ## Rules
@@ -112,7 +131,8 @@ Put these under "Needs approval" with the exact change, and don't make them:
 - A change to a file that isn't in your plan. Add it to the plan only if a
   criterion needs it.
 - Deleting or renaming a file.
-- Adding a dependency.
+- Changing or removing a dependency, or adding one to a file not listed
+  under "Dependency files".
 - Fixing anything the ticket doesn't ask for, even a one-line bug, a lint
   error, or a to-do note.
 

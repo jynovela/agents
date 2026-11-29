@@ -31,6 +31,14 @@ DEV_START='dev/start.sh'
 DEV_STOP='dev/stop.sh'
 DEV_HEALTH='dev/health.sh'
 
+# <!-- TAILOR: a prefix for every test command, so tickets that run at the
+# same time in other worktrees take turns with a shared service, like one
+# test database. Empty runs the tests as they are. Example:
+#   SERIAL_CMD='.agents/shared/serial.sh /tmp/myapp-db.lock --'
+# With a prefix, each test command runs in a new bash, so export any
+# variable it uses. The app's start command is never prefixed. -->
+SERIAL_CMD=''
+
 # <!-- TAILOR: extended regexes for the test runner's output. RAN_PATTERN's
 # first group is the name of a test that ran; FAIL_PATTERN's second group is
 # a failing test's name. The UNIT_ values are for the unit test output:
@@ -121,6 +129,15 @@ stop_app() {
   echo "STOP_FAILED: the app still answers after $DEV_STOP"
 }
 
+# Runs test command $1, after SERIAL_CMD when it is set.
+run_test_cmd() {
+  if [ -n "$SERIAL_CMD" ]; then
+    eval "$SERIAL_CMD bash -c \"\$1\""
+  else
+    eval "$1"
+  fi
+}
+
 # Restarts the app, runs both test suites, and prints the raw output followed
 # by result lines. The last line is RUN_DONE when it finished.
 run_all() {
@@ -132,10 +149,10 @@ run_all() {
     fi
   fi
   echo "== Acceptance tests: $ACCEPT_CMD"
-  acc_out="$(eval "$ACCEPT_CMD" 2>&1)"
+  acc_out="$(run_test_cmd "$ACCEPT_CMD" 2>&1)"
   echo "$acc_out"
   echo "== Unit tests: $UNIT_CMD"
-  unit_out="$(eval "$UNIT_CMD" 2>&1)"
+  unit_out="$(run_test_cmd "$UNIT_CMD" 2>&1)"
   echo "$unit_out"
   echo "== Results"
   acc_failing="$(echo "$acc_out" | grep -Eo "$FAIL_PATTERN" | sed -E "s/$FAIL_PATTERN/\2/" | sort -u)"
@@ -196,7 +213,7 @@ handoff() {
 }
 
 cmd_handoffs() {
-  local files out n tool
+  local files out n tool deps
   lines="$(changed_lines)"
   files="$(code_files | grep -E "$LINT_FILES" || true)"
   files="$(for f in $files; do [ -f "$f" ] && echo "$f"; done)"
@@ -225,7 +242,12 @@ cmd_handoffs() {
   fi
   handoff "API-Agent" "$API_PATTERN" "flags, endpoints, or env vars"
   handoff "Docs-Agent" "$DOCS_PATTERN" "user-visible flags, endpoints, output, or exit codes"
-  handoff "Security-Agent" "$SECURITY_PATTERN" "input handling, files, network, SQL, or credentials"
+  deps="$(code_files | grep -E '(^|/)(package\.json|package-lock\.json|requirements[^/]*\.txt)$' | tr '\n' ' ' || true)"
+  if [ -n "$deps" ]; then
+    echo "HANDOFF Security-Agent: needed | new packages in ${deps% }"
+  else
+    handoff "Security-Agent" "$SECURITY_PATTERN" "input handling, files, network, SQL, or credentials"
+  fi
   echo "HANDOFF Review-Agent: needed | every change gets a review"
   echo "HANDOFFS_DONE"
 }

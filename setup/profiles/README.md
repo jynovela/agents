@@ -62,6 +62,10 @@ Run these from the project root.
 - `PREPARE_CMD`: a command that readies a temporary checkout before tests
   run there. A checkout made with `git worktree` holds only tracked files.
   It runs inside the new checkout, and `$REPO_DIR` is the project folder.
+- `SERIAL_CMD`: a prefix for every test command, so tickets in other
+  worktrees take turns with a shared service, like one test database.
+  Empty by default. See "Parallel tickets" in
+  `.agents/flow/pipeline.md`.
 
 Test names must be one word, like `test_c1_export_writes_rows`, in every
 runner, so the patterns can find them.
