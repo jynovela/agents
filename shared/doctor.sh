@@ -64,6 +64,12 @@ if [ -d .claude ] && ! grep -qs 'session-start\.sh' .claude/settings.json; then
   echo "WARN: .claude/settings.json has no SessionStart hook for .agents/shared/session-start.sh, so Claude Code sessions start with git hooks off. See \"Session start\" in .agents/setup/lint.md."
 fi
 
+if [ -f .agents/VERSION ]; then
+  echo "Agents library: $(sed -n 's/^Agents library commit: //p' .agents/VERSION | cut -c1-12) ($(sed -n 's/^Commit date: //p' .agents/VERSION)). Compare it with the agents repo's main to see how far behind it is."
+else
+  echo "WARN: .agents/VERSION is missing, so nobody can tell which agents library commit this project runs. Run install.sh again."
+fi
+
 for settings in .agents/local/*.sh; do
   [ -f "$settings" ] || continue
   if bash -n "$settings" 2>/dev/null; then
