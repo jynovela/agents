@@ -207,10 +207,12 @@ Do the steps in order. Every step ends with a line in your final report.
     <the output of: git status --short>
     ```
 
-    Under "For you to do", always include: review the changes, then commit
-    them with `git commit --no-verify`. The lint guard blocks changes to
-    hooks and config on purpose, so that agents can't loosen them later.
-    Only a person uses `--no-verify`, and only for this setup commit.
+    Under "For you to do", always include: review the changes, then say
+    yes to approve the guarded files. The lint guard blocks changes to hooks
+    and config on purpose, so that agents can't loosen them later. After
+    their yes, write the approval file for every file the guards fail on,
+    as "Approving guarded changes" in `.agents/setup/lint.md` says. Then the
+    setup commits with a plain `git commit`. Nobody uses `--no-verify`.
 
 ## After the install
 

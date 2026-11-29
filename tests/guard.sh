@@ -101,6 +101,14 @@ sed -n '/lint-guard\.sh/,/^      - /p' "$root/setup/ci.yml" | grep -q 'continue-
   say_fail "setup/ci.yml lets the lint guard step fail without blocking (continue-on-error)"
 echo "ok: CI lint guard blocks"
 
+# No doc tells anyone to skip the hooks: approved changes go through them.
+skips="$(grep -rn 'commit --no-verify' "$root/INSTALL.md" "$root/README.md" "$root/setup" 2>/dev/null || true)"
+if [ -n "$skips" ]; then
+  say_fail "a doc still says to commit with --no-verify:"
+  echo "$skips" | sed 's/^/    /'
+fi
+echo "ok: no doc says to skip the hooks"
+
 if [ "$fail" -ne 0 ]; then
   echo "RESULT: FAIL"
   exit 1
