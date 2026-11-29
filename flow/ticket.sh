@@ -49,6 +49,10 @@ skills=".agents/skills"
 # it off.
 PUSH_BRANCH=1
 
+# TAILOR: the seed data files a "seed-add" standing approval may add rows to
+# (extended regex).
+SEED_FILES='(^|/)seed[^/]*\.sql$'
+
 # Project settings. A value set in .agents/local/ticket.sh replaces the one
 # in this script. install.sh never changes that file.
 if [ -f .agents/local/ticket.sh ]; then . .agents/local/ticket.sh; fi
@@ -204,7 +208,7 @@ standing_refuse() {
   exit 2
 }
 standing_resume() {
-  local sa=".agents/local/standing-approvals.md" words changed other out appr
+  local sa=".agents/local/standing-approvals.md" words changed other out appr added f
   [ -f "$sa" ] || standing_refuse "there is no $sa. Ask the person."
   sa_who="$(sed -n 's/^Approved by: *//p' "$sa" | head -n 1)"
   words="$(sed -n "s/^Owner's words: *//p" "$sa" | head -n 1)"
@@ -247,11 +251,40 @@ standing_resume() {
       fi
       push_branch
       committed=1 ;;
+    seed-add)
+      # Only new rows: no line removed or changed, and no added line that
+      # starts a statement other than INSERT. The rows are committed here, on
+      # their own, so the step that asked for them can run again.
+      changed="$( { git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u |
+        grep -E -- "$SEED_FILES" || true)"
+      [ -n "$changed" ] || standing_refuse "there is no uncommitted change to a seed file (SEED_FILES) to record."
+      for f in $changed; do
+        [ -e "$f" ] || standing_refuse "$f was deleted, so it needs the person."
+        if git ls-files --error-unmatch -- "$f" >/dev/null 2>&1; then
+          [ "$(git diff --numstat HEAD -- "$f" | cut -f2)" = 0 ] ||
+            standing_refuse "$f has removed or changed lines. seed-add only covers new rows, so it needs the person."
+          added="$(git diff -U0 HEAD -- "$f" | grep '^+' | grep -v '^+++ ' | sed 's/^+//')"
+        else
+          added="$(cat -- "$f")"
+        fi
+        other="$(echo "$added" | grep -Ei '(^|;)[[:space:]]*(drop|delete|truncate|alter|update|create|grant|revoke|copy|do|call|set|begin|commit|rollback)([[:space:]]|;|$)' | head -n 1 || true)"
+        [ -z "$other" ] ||
+          standing_refuse "$f adds a statement that isn't a new row, so it needs the person: $(echo "$other" | cut -c1-80)"
+      done
+      # Paths are one per line; seed files have no spaces in their names.
+      git add -- $changed
+      if ! git commit -q -m "$id: seed rows under standing approval seed-add" \
+           -m "Decision: standing approval seed-add ($sa_who, expires $sa_expires): $text" -- $changed > /dev/null 2>&1; then
+        git reset -q -- $changed
+        standing_refuse "the commit was refused, most likely by the pre-commit hook."
+      fi
+      push_branch
+      committed=1 ;;
     rerun-after-fix)
       echo "$text" | grep -qi 'cause:' ||
         standing_refuse "name the cause: --decision \"cause: <what the check did differently, and the fix>\""
       ;;
-    *) standing_refuse "unknown class \"$standing\". The classes are check-fix and rerun-after-fix." ;;
+    *) standing_refuse "unknown class \"$standing\". The classes are check-fix, seed-add and rerun-after-fix." ;;
   esac
 }
 
