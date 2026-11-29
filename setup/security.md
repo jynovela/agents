@@ -125,48 +125,84 @@ isn't.
 
 ## Dependabot
 
-`install.sh` writes `.github/dependabot.yml` with
-`.agents/setup/dependabot.sh`. It finds each package ecosystem in the project
-root (npm, bun, pip, uv, Go, Cargo, Bundler, Composer, Maven, Gradle,
-Docker) and always adds `github-actions`. It never overwrites a file the
-project already had: it prints an `ADD BY HAND` block for each missing
-ecosystem instead. Run it again after the project gets its first package
-file, or install again: it adds the new ecosystem to a file it wrote.
+`install.sh` runs `.agents/setup/dependabot.sh`, which writes two files.
+Neither is ever overwritten.
 
-What the file asks for:
+- `.github/dependabot.yml`: one entry for each package ecosystem in the
+  project root (npm, bun, pip, uv, Go, Cargo, Bundler, Composer, Maven,
+  Gradle, Docker), plus `github-actions`. When the project already had this
+  file, the script changes nothing and prints an `ADD BY HAND` block for
+  each missing ecosystem. When the project gets its first package file after
+  the install, install again: the script adds the new ecosystem to a file it
+  wrote, and leaves the lines already there alone.
+- `.github/workflows/dependabot-automerge.yml`: squash-merges a Dependabot
+  pull request once the `ci` workflow passes on it, and deletes its branch.
 
-- **Security updates** open as soon as an advisory has a fix, whatever the
-  schedule, one pull request per ecosystem.
-- **Version updates** stay quiet, so they don't fill the ticket pipeline
-  with merges and conflicts: once a month, at most 2 open per ecosystem,
-  minor and patch updates in one pull request, and a version only after it
-  has been out for 7 days. Major updates come one at a time.
-- **Lint tools** (eslint, prettier, ruff, and similar) come in their own
-  pull request. A lint tool change is a guarded change, so the lint guard
-  fails on it in CI until the person approves it (see "Approving guarded
-  changes" in `.agents/setup/lint.md`). Updates to `github-actions` touch
-  `.github/workflows/`, which is guarded too. The other pull requests pass
-  the guards.
+What happens each week, Monday at 06:00:
 
-To turn version updates off and keep security updates, set
-`open-pull-requests-limit: 0` in an entry.
+| Pull request | When | Merged by |
+| ------------ | ---- | --------- |
+| Minor and patch updates, one per ecosystem | weekly | the workflow, when ci passes |
+| Security fix, one per fix | as soon as an advisory has a fix | the workflow, when ci passes |
+| Major updates, one per ecosystem | weekly | a person, after review |
+| Lint tools (eslint, prettier, ruff, and similar) | weekly | a person, after approval |
+| GitHub Actions | weekly | a person, after approval |
 
-The file alone does nothing until the repository has Dependabot alerts and
-security updates turned on. Those are repository settings. Agents never
-change them: the person does, once per repository, in the project folder:
+Why:
 
-```sh
-gh api -X PUT "repos/{owner}/{repo}/vulnerability-alerts"
-gh api -X PUT "repos/{owner}/{repo}/automated-security-fixes"
-```
+- **Grouped and weekly**: one batch a week, so fewer CI runs, merges to
+  `main`, and deploys, and fewer conflicts with ticket branches.
+- **Major updates in their own group**: one breaking major doesn't hold back
+  the safe updates. They aren't merged automatically. A major version can
+  break things the tests don't cover, and `main` may deploy to production.
+- **Lint tools and GitHub Actions**: a lint tool change and a change under
+  `.github/workflows/` are guarded, so the lint guard fails ci on them. They
+  stay open until the person approves them (see "Approving guarded changes"
+  in `.agents/setup/lint.md`).
+- **A 7-day cooldown**: a version merges without a person, so it must have
+  been out for a week first. A hijacked release is usually pulled within
+  days. The cooldown doesn't delay security updates.
+- **A workflow, not GitHub's auto-merge setting**: that setting needs branch
+  protection that requires the ci check, which blocks agents pushing to
+  `main`. The workflow needs no branch protection. It merges only pull
+  requests by Dependabot, and `--match-head-commit` merges only the commit
+  ci tested.
 
-`gh` fills in `{owner}` and `{repo}` from the folder's GitHub remote. Without
-`gh`, open `https://github.com/<owner>/<repo>/settings/security_analysis`
-and turn on **Dependabot alerts** and **Dependabot security updates**.
+Tailor:
 
-Dependabot pull requests can't read the repository's Actions secrets. If a
-CI step needs one, it fails on those pull requests: add the secret under
-**Settings**, then **Secrets and variables**, then **Dependabot** too.
+- `timezone` in `.github/dependabot.yml`: the team's, such as
+  `America/Chicago`.
+- `workflows: [ci]` in the auto-merge workflow must match the `name:` of the
+  project's CI workflow, which must run on `pull_request`. The script prints
+  a `TAILOR` line when `.github/workflows/ci.yml` has another name.
+- To review every update by hand, delete the auto-merge workflow.
+
+Known limits:
+
+- CI is the only check before a minor or patch update reaches `main`.
+- A merge by the workflow starts no ci run on `main`: GitHub doesn't start
+  workflows from its own token. The pull request's own run is the check.
+- The workflow runs only from the default branch.
+- Dependabot pull requests can't read the repository's Actions secrets. If
+  a ci step needs one, add it under **Settings**, then **Secrets and
+  variables**, then **Dependabot** too.
+
+### Settings the person turns on
+
+Agents never change repository settings. Version updates need no setting:
+they start once `dependabot.yml` is on the default branch. For alerts and
+security fixes, the person opens
+`https://github.com/<owner>/<repo>/settings/security_analysis` (**Settings**,
+then **Advanced Security**, called **Code security and analysis** on older
+pages) and sets:
+
+1. **Dependabot alerts**: Enable.
+2. **Dependabot security updates**: Enable.
+3. **Dependabot malware alerts**, if listed: Enable.
+4. **Grouped security updates**, if listed: leave off, so a fix that breaks
+   ci doesn't hold back the others.
+5. **Automatic dependency submission**, if listed: leave off, unless the
+   project builds with Maven or Gradle.
 
 ## When the scanner finds a secret
 
