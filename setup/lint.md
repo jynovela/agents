@@ -149,7 +149,56 @@ write an approval file itself. But every approval is a committed file that
 names the person and quotes them, so a forged one is easy to find in
 `git log -- .agents/approvals`. A real lock needs a separate GitHub
 account for the agent and branch protection, which on a private repo needs
-a paid GitHub plan.
+a paid GitHub plan. See "Upgrade: a real lock" below.
+
+### Upgrade: a real lock
+
+Why the audit trail can't be a lock: in Claude Code on the web, the agent
+pushes with your own GitHub login. Anything you can do through GitHub, it
+can do too. It can write an approval file, re-run CI, add a label, or edit
+the CI workflow. GitHub also never lets you approve a pull request that
+your own login opened.
+
+The fix is to give the agent its own GitHub login, and let GitHub itself
+ask you before a guarded file changes. Checked against GitHub's docs, Nov
+2026:
+
+| You need | Why |
+| -------- | --- |
+| GitHub Pro on your account, or a public repo | Branch protection and code owners on a private repo need a paid plan |
+| A second GitHub account for the agent, such as `<you>-agent` | So GitHub can tell the agent's changes from your approval |
+| That account as a collaborator with **Write** access, not Admin | Admins can skip branch protection |
+
+Steps for the owner:
+
+1. Create the agent's GitHub account, and invite it to the repo with
+   **Write** access.
+2. Connect claude.ai to the agent's GitHub account instead of yours
+   (claude.ai/connect-github). Not verified: whether claude.ai can switch the
+   connected account without signing out of GitHub first.
+3. Add `.github/CODEOWNERS` with your login on each guarded path, for
+   example:
+
+   ```text
+   /.github/        @<you>
+   /.githooks/      @<you>
+   /.agents/        @<you>
+   ruff.toml        @<you>
+   eslint.config.*  @<you>
+   ```
+
+4. In the repo's **Settings**, then **Branches**, protect `main`: require a
+   pull request with 0 approvals, turn on **Require review from Code
+   Owners**, and turn on **Do not allow bypassing the above settings**.
+   Not verified: whether GitHub still asks for the code owner's review
+   when required approvals is 0. If it doesn't, set it to 1, and the agent
+   asks you to approve every pull request instead.
+
+Then the agent opens a pull request for every change. When it touches no
+guarded file, the agent merges it itself, with no review. When it touches a
+guarded file, GitHub waits until you approve it, one tap in GitHub Mobile.
+The approval files in this section stay useful as the reason for each
+change.
 
 ## Session start
 
