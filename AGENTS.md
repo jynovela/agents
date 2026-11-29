@@ -11,6 +11,7 @@ Stack: Markdown only.
 
 <!-- TAILOR: Replace with the project's real commands. Agents run these to check their work. For code lint, e.g. "Lint code: `ruff check . && ruff format --check .`" and "Fix lint: `ruff check --fix . && ruff format .`". Write "None" for anything the project doesn't have. See .agents/setup/lint.md, and .agents/setup/build.md for Build and Deploy. -->
 
+- Install dependencies: None
 - Lint docs: `npx markdownlint-cli2 "**/*.md"`
 - Lint code: None
 - Fix lint: None

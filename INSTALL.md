@@ -111,37 +111,77 @@ Do the steps in order. Every step ends with a line in your final report.
    .agents/shared/context-lint.sh
    ```
 
-9. **Report.** End with exactly these headings. Write "None" under a
-   heading only after you did the step that fills it.
+   Then run the commands again the way CI will, in a fresh clone of the
+   last commit, with nothing left over from your runs:
 
-   ```text
-   ## Installed
-   <one line per agent or skill>
-
-   ## Ready
-   <the READY lines from the last doctor.sh run>
-
-   ## Not ready
-   <each NOT READY agent, and what it still needs>
-
-   ## AGENTS.md
-   <each line you set, as: <label>: <command> (ran, worked)>
-   <each line you left as None, and why>
-
-   ## Setup guides
-   <each guide: done, skipped (why), or stopped at step <n> (why)>
-
-   ## For you to do
-   <questions that are open, tools to install, and the commit command below>
-
-   ## Files changed
-   <the output of: git status --short>
+   ```sh
+   .agents/shared/doctor.sh --fresh
    ```
 
-   Under "For you to do", always include: review the changes, then commit
-   them with `git commit --no-verify`. The lint guard blocks changes to
-   hooks and config on purpose, so that agents can't loosen them later.
-   Only a person uses `--no-verify`, and only for this setup commit.
+   It runs only committed files, so run it after step 9's commit too. When
+   a command fails there and works here, it needs something only this
+   checkout has. Two common causes: packages that were never installed in
+   the clone (set "Install dependencies" in `AGENTS.md`, such as `npm ci`),
+   and generated files (make the command generate them first, such as
+   `next typegen && tsc --noEmit`).
+
+9. **Commit the setup.** The smoke ticket in step 10 needs a clean,
+   committed setup. First copy `.agents/setup/smoke-ticket.md` to
+   `.tickets/SMOKE-1.md` and fill it in from `AGENTS.md`. Then ask the
+   person to review and commit everything now, with the command under "For
+   you to do" in step 11, and wait. Then run
+   `.agents/shared/session-start.sh` and `.agents/shared/doctor.sh --fresh`
+   again. Both must pass.
+
+10. **Smoke ticket.** Rehearse one ticket on this project's real stack
+    while the person can still answer. Tell the person to stay reachable
+    for this step, about 20 minutes. Do not start a real ticket, and do not
+    report the install as done, until this ticket reaches `DONE`.
+    - Run it through the pipeline: `.agents/flow/ticket.sh start SMOKE-1`,
+      then follow each `NEXT` until `DONE` or `ASK`. In Claude Code, the
+      `run-ticket` skill does this.
+    - On `ASK`, fix the setup cause (a pattern in `.agents/local/`, a
+      command in `AGENTS.md`, a missing tool), not the ticket. Then start
+      the ticket again on a fresh branch.
+    - Done means `DONE`, and the person merged the branch.
+
+11. **Report.** End with exactly these headings. Write "None" under a
+    heading only after you did the step that fills it.
+
+    ```text
+    ## Installed
+    <one line per agent or skill>
+
+    ## Ready
+    <the READY lines from the last doctor.sh run>
+
+    ## Not ready
+    <each NOT READY agent, and what it still needs>
+
+    ## AGENTS.md
+    <each line you set, as: <label>: <command> (ran, worked)>
+    <each line you left as None, and why>
+
+    ## Setup guides
+    <each guide: done, skipped (why), or stopped at step <n> (why)>
+
+    ## Fresh clone
+    <the "Fresh clone" and FAIL lines from the last doctor.sh --fresh run>
+
+    ## Smoke ticket
+    <DONE and merged, or the ASK it stopped on and what you changed>
+
+    ## For you to do
+    <questions that are open, tools to install, and the commit command below>
+
+    ## Files changed
+    <the output of: git status --short>
+    ```
+
+    Under "For you to do", always include: review the changes, then commit
+    them with `git commit --no-verify`. The lint guard blocks changes to
+    hooks and config on purpose, so that agents can't loosen them later.
+    Only a person uses `--no-verify`, and only for this setup commit.
 
 ## After the install
 
