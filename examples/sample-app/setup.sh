@@ -109,6 +109,21 @@ cp "$root/agents/design-agent/tools/wireframe.css" design/wireframes/style.css
 git add -A
 git -c user.name=sample -c user.email=sample@example.invalid commit -q \
   -m "Web view, edit-item screens, and the sell-item flow"
+
+# Review-Agent reviews this branch for a ticket that names a screen spec: the
+# design branch plus the ITEM-20 ticket (branch screen-ticket), then a change
+# that adds the error state and a "Try again" button the spec draws.
+git checkout -q -b screen-ticket
+mkdir -p .tickets
+cp "$here/review-screen/.tickets/ITEM-20.md" .tickets/ITEM-20.md
+git add -A
+git -c user.name=sample -c user.email=sample@example.invalid commit -q \
+  -m "ITEM-20: ticket for the item list error state"
+git checkout -q -b review-screen
+cp "$here/review-screen/web/items.html" web/items.html
+git add -A
+git -c user.name=sample -c user.email=sample@example.invalid commit -q \
+  -m "ITEM-20: show an error when items can't load"
 git checkout -q feature
 
 # Implementer-Agent builds ITEM-18 on this branch: main plus the ticket and its
@@ -131,6 +146,8 @@ echo "For Planner-Agent, stay on 'feature' and say:"
 echo "  Read AGENTS.md and .agents/skills/planner-agent/SKILL.md first. Act as Planner-Agent. The brief is .briefs/export.md. This is local mode: write drafts only and don't use Linear."
 echo "For Review-Agent, first run: git -C \"$target\" checkout -q review"
 echo "  Read AGENTS.md and .agents/skills/review-agent/SKILL.md first. Act as Review-Agent. The ticket is .tickets/ITEM-12.md, not your tracker. Review this branch against main."
+echo "For Review-Agent with a screen spec, first run: git -C \"$target\" checkout -q review-screen"
+echo "  Read AGENTS.md and .agents/skills/review-agent/SKILL.md first. Act as Review-Agent. The ticket is .tickets/ITEM-20.md, not your tracker. Review this branch against screen-ticket."
 echo "For Lint-Agent, first run: git -C \"$target\" checkout -q lint"
 echo "  Read AGENTS.md and .agents/skills/lint-agent/SKILL.md first. Act as Lint-Agent. Fix lint on this branch against main."
 echo "For Security-Agent, first run: git -C \"$target\" checkout -q security"

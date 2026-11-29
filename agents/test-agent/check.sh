@@ -7,6 +7,9 @@
 #   headings, and compares every "test: ... | result: ..." line under
 #   "Criteria:" with the results of its own acceptance test run.
 # Set BASE to compare against a branch other than main, e.g. BASE=develop.
+# Set FIX_TESTS to the test names Implementer-Agent reported as test defects
+# (ticket.sh does): existing lines may then change in the files that hold
+# them, and the report needs a "Test fix:" line for each.
 #
 # Exit code 0 means all checks passed. Any failure prints FAIL and exits 1.
 # Failing tests alone don't fail this script: a failing test is a valid result,
@@ -97,7 +100,11 @@ for f in $tests_changed; do
   git ls-files --error-unmatch "$f" >/dev/null 2>&1 || continue
   [ -f "$f" ] || continue
   removed="$(git diff -U0 HEAD -- "$f" | grep -c '^-[^-]' || true)"
-  if [ "$removed" -gt 0 ]; then
+  fix_here=""
+  for t in ${FIX_TESTS:-}; do grep -qw -- "$t" "$f" && fix_here="$t"; done
+  if [ "$removed" -gt 0 ] && [ -n "$fix_here" ]; then
+    echo "  $f: $removed line(s) changed to fix $fix_here (Review-Agent checks the fix)"
+  elif [ "$removed" -gt 0 ]; then
     say_fail "$f: $removed existing line(s) changed or removed (needs human approval)"
     edits=1
   fi
@@ -217,7 +224,7 @@ if [ "${1:-}" != "" ]; then
       echo "$acc_failing" | grep -qx "$t" && actual=FAIL
       if [ "$r" != "$actual" ]; then
         say_fail "report says $t is $r, but it is $actual"
-      elif [ "$mode" = "Write" ] && [ "$r" = "PASS" ] && ! echo "$line" | grep -qi "already met"; then
+      elif [ "$mode" = "Write" ] && [ -z "${FIX_TESTS:-}" ] && [ "$r" = "PASS" ] && ! echo "$line" | grep -qi "already met"; then
         say_fail "Write mode: $t passes before the feature exists; mark it \"already met\" or fix the test"
       else
         echo "  OK  $t $r"
@@ -229,6 +236,10 @@ if [ "${1:-}" != "" ]; then
 
     for t in $unit_failing $acc_failing; do
       grep -qw "$t" "$report" || say_fail "failing test $t is not named in the report"
+    done
+    for t in ${FIX_TESTS:-}; do
+      grep -Eq "^Test fix: C[0-9]+ *\| *test: *$t *\| *(changed|not changed)( |\||$)" "$report" \
+        || say_fail "no \"Test fix: C<n> | test: $t | changed | ...\" or \"... | not changed | why: ...\" line"
     done
     for t in $regressions; do
       grep -w "$t" "$report" | grep -qi "regression" || say_fail "regression $t is not marked \"Regression:\" in the report"

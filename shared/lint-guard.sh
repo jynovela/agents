@@ -13,8 +13,9 @@
 #   main), committed or not. Use it in CI or before a review.
 #
 # Exit code 0 means no shortcut found. Any failure prints FAIL and exits 1.
-# Only a human may approve a suppression or a config change. A human who
-# approves one commits with "git commit --no-verify". Agents never do.
+# Only a person may approve a suppression or a config change. A file whose
+# current content an approval file in .agents/approvals/ names passes, with an
+# APPROVED line. See "Approving guarded changes" in .agents/setup/lint.md.
 
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
@@ -78,6 +79,17 @@ guard_changed_lines() {
   git diff -U0 "$from" -- "$1" | grep -E '^[+-][^+-]' || true
 }
 
+# True, with an APPROVED line, when a person approved the current content of
+# file $1. Prints the line once per file.
+approved_seen=" "
+approved() {
+  local a
+  a="$(approval_for "$1")"
+  [ -n "$a" ] || return 1
+  case "$approved_seen" in *" $1 "*) ;; *) echo "APPROVED: $1, in $a"; approved_seen="$approved_seen$1 " ;; esac
+  return 0
+}
+
 changed="$(guard_changed)"
 echo "== Changed files (since ${base:-HEAD})"
 if [ -z "$changed" ]; then
@@ -94,6 +106,7 @@ for f in $changed; do
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     if echo "${line#*:}" | grep -Eiq "$SUPPRESS"; then
+      approved "$f" && continue
       say_fail "$f:${line%%:*} adds a suppression comment. Fix the code instead, or ask a human to approve it."
       hits=$((hits + 1))
     fi
@@ -105,10 +118,12 @@ echo "== Lint config and hook files"
 hits=0
 for f in $changed; do
   if echo "$f" | grep -Eq "$CONFIG"; then
+    approved "$f" && continue
     say_fail "$f changed. Only a human changes lint config, API approvals, hooks, or checks."
     hits=$((hits + 1))
   elif echo "$f" | grep -Eq "$MIXED"; then
     if guard_changed_lines "$f" | grep -Eiq "$MIXED_LINES"; then
+      approved "$f" && continue
       say_fail "$f has changed lines that look like lint settings. Only a human changes them."
       hits=$((hits + 1))
     fi
@@ -134,6 +149,7 @@ for f in $changed; do
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     if echo "${line#*:}" | grep -q -- '--no-verify'; then
+      approved "$f" && continue
       say_fail "$f:${line%%:*} adds --no-verify. Don't skip hooks."
       hits=$((hits + 1))
     fi

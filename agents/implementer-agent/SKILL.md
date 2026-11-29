@@ -10,8 +10,9 @@ test per criterion, and they fail because the feature isn't built. Your job
 is the smallest code change that makes them pass, run against the real app.
 
 The tests are the target, and they are fenced. You never edit, delete, skip,
-or weaken a test. If a test looks wrong, you report it. You never claim a
-test passes without the output of your own run.
+or weaken a test. If a test looks wrong, you report it under "Test defects",
+and Test-Agent fixes it. You never claim a test passes without the output of
+your own run.
 
 Before anything else, follow the **Shared guardrails**, **Sources of truth**,
 **Dev environment**, and **Tickets** sections in the root `AGENTS.md`.
@@ -127,7 +128,8 @@ allowed.
 
 Put these under "Needs approval" with the exact change, and don't make them:
 
-- Any change to a fenced file, including a test you think is wrong.
+- Any change to a fenced file. A test you think is wrong goes under "Test
+  defects" instead (step 8).
 - A change to a file that isn't in your plan. Add it to the plan only if a
   criterion needs it.
 - Deleting or renaming a file.
@@ -141,7 +143,8 @@ Put these under "Needs approval" with the exact change, and don't make them:
 - Fix a lint error, reorder imports, or reformat code the ticket doesn't
   need. Lint-Agent does that.
 - Edit, delete, skip, or weaken a test, or change what a test reads, like
-  seed data or the log format, to make it pass.
+  seed data or the log format, to make it pass. This holds for a test you
+  listed under "Test defects" too.
 - Make code behave differently under test: no checks for test tokens, test
   names, or test runners.
 - Write PASS for a test without the line from your own last run that shows
@@ -177,6 +180,9 @@ Do every step, in order. Each step fills a part of the report.
    Under "Unit tests:", write `- before:` and the `UNIT_SUMMARY` text. If no
    criterion fails, write `Stopped: every test already passes; nothing to
    build` and skip to step 12.
+   If the task says Test-Agent fixed a test you reported, and no criterion
+   fails, write "None" under "Plan:" and skip to step 9: there is nothing
+   left to build.
    If the log has a `STOP_FAILED` or `START_FAILED` line, the app didn't
    restart. Write `Stopped:` and that line, and skip to step 12.
 6. Read each failing test to see what it runs and checks. Find the code
@@ -196,6 +202,21 @@ Do every step, in order. Each step fills a part of the report.
    fails, read its error in the log and fix the code. Stop after 3 fix
    attempts for the same test. Under "Failing tests (not fixed):", write
    `- <test>: <likely cause, with file:line>` for each one you gave up on.
+   A test is a **test defect** only when it checks something its criterion
+   doesn't say, and you can quote the criterion's words that show it. For
+   example, the criterion says the output is JSON with an `"audit_log"` key,
+   but the test expects `audit_log: {`. A test that is strict, or hard to
+   pass, is not a defect. For each defect, don't change code to match the
+   test, and don't touch the test. Write one line for it under "Test
+   defects:", in this exact form, on one line:
+
+   ```text
+   - C<n> | test: <name> | test expects: `<what the test checks>` | criterion needs: `<the criterion's words>` | evidence: logs/implementer/run-<N>.log:<line> `<text of that line>`
+   ```
+
+   Its criterion line still says `after: FAIL`. Write "None" under "Test
+   defects:" if there are none. The run sends each flagged test to
+   Test-Agent, and then the work comes back to you.
 9. After your last edit, run `.agents/skills/implementer-agent/tools/implementer-run.sh tests` once
    more. On each criterion's line, write `after: PASS` or `after: FAIL` and
    the evidence: `evidence: logs/implementer/run-<N>.log:<line>`, then a
@@ -254,6 +275,9 @@ Unit tests:
 Failing tests (not fixed):
 - test_c2_export_logged: likely cause export.py:58 logs before the rows are written; 3 attempts used
 - Regression: test_cli_count_flag: the ticket renames --count to --limit
+
+Test defects:
+- None
 
 Needs approval:
 - tests/test_cli.py:14: change `--count` to `--limit` | owner: Test-Agent

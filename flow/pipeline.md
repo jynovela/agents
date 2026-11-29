@@ -22,7 +22,7 @@ coordinate and the run goes the same way every time.
 | ---- | ----- | --------- | ---------------- |
 | 1 | API-Agent, Design mode | You started with `--api`: the ticket adds or changes an endpoint, a CLI flag, or an environment variable | |
 | 2 | Test-Agent, Write mode | Always | |
-| 3 | Implementer-Agent | Always | It stopped, or a test still fails after its tries: the run stops and asks you |
+| 3 | Implementer-Agent | Always | It stopped, or a test still fails after its tries: the run stops and asks you. It reports a test defect: back to step 2 for that one test, then step 3 |
 | 3a | Lint-Agent | The Implementer's report says lint is needed | |
 | 3b | API-Agent, Check mode | The Implementer's report says the API changed, and the project has a spec | |
 | 4 | Docs-Agent | Always | |
@@ -51,9 +51,17 @@ Then the script prints `DONE`, and you test.
   starts, and when work goes back to Implementer-Agent, the script moves the
   earlier logs into `.runs/<id>/implementer-logs-<time>/`, so the cap counts
   only the coming try and the old evidence is kept.
-- **At most 2 returns.** Work goes back to Implementer-Agent at most twice
-  per ticket, with the report that sent it back. A third time, the run
-  stops and asks you.
+- **A wrong test goes back to Test-Agent.** Implementer-Agent may never edit
+  a test. When a test checks something its criterion doesn't say, it lists
+  the test under "Test defects:" with the criterion's words and the log
+  line. The script then runs Test-Agent in Write mode to fix only that test,
+  keeping the criterion's meaning. If Test-Agent keeps the test instead,
+  the run stops and asks you. Otherwise the work goes on from
+  Implementer-Agent, Review-Agent checks that the fixed test wasn't
+  weakened, and you are told to read the fix.
+- **At most 2 returns.** Work goes back at most twice per ticket: to
+  Implementer-Agent with the report that sent it back, or to Test-Agent for
+  a test defect. Both count. A third time, the run stops and asks you.
 - **Nothing leaves your machine.** The script never pushes or merges. Only
   step 8 deploys, to staging, through Build-Agent's own rules.
 

@@ -7,6 +7,10 @@ Run `.agents/shared/doctor.sh` to see which agents still need something.
 Each "NOT READY" line names the `AGENTS.md` line to set, the tool to
 install, and the guide here to follow.
 
+For vendor accounts and keys (cloud environment, secrets manager, hosting,
+payments, email), the owner follows [accounts.md](accounts.md), and an agent
+checks each step with `check-env.sh`.
+
 ## What to set up
 
 Agents can only check what they can run. Do these once per project, or the
@@ -19,6 +23,8 @@ untested.
    read-only database query, tail the logs, trigger jobs, and the unit and
    acceptance test commands. Use a throwaway local database with seed data,
    never a shared or production one. Write logs to a file agents can tail.
+   The tail-logs command prints "no app log" and exits 0 when the file
+   doesn't exist yet.
    `examples/sample-app/base/dev/` in the agents repo shows small scripts
    for each command.
 2. **Access to tickets.** Agents take acceptance criteria from your
@@ -79,6 +85,7 @@ untested.
 
 ## Commit the setup yourself
 
-Agents never commit. Commit the setup files yourself with
-`git commit --no-verify`: the lint guard blocks changes to hooks and config,
-so agents can't loosen them later.
+The lint guard blocks changes to hooks and config, so agents can't loosen
+them later. That includes the setup commit itself. Commit it with an
+approval file that lists every guarded file, as "Approving guarded changes"
+in [lint.md](lint.md) says. Nobody needs `--no-verify`.
