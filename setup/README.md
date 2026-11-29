@@ -7,6 +7,10 @@ Run `.agents/shared/doctor.sh` to see which agents still need something.
 Each "NOT READY" line names the `AGENTS.md` line to set, the tool to
 install, and the guide here to follow.
 
+For vendor accounts and keys (cloud environment, secrets manager, hosting,
+payments, email), the owner follows [accounts.md](accounts.md), and an agent
+checks each step with `check-env.sh`.
+
 ## What to set up
 
 Agents can only check what they can run. Do these once per project, or the

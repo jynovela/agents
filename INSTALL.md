@@ -10,6 +10,35 @@ Two folders matter:
 - **The project**: the folder you were started in. It is not the agents
   repo.
 
+## Who holds git
+
+Ask the user which path the project takes before step 1. Write the answer in
+the report.
+
+**(a) A developer commits.** A person reviews the agents' changes and commits
+them from a terminal.
+
+- Agents never commit, push, or deploy (the first rule below).
+- CI runs on every pull request.
+- Guarded changes, such as hooks, lint config, and CI steps, are committed by
+  the person.
+
+**(b) An agent commits, and the owner approves in chat.** The owner doesn't use
+a terminal or review code.
+
+- The first rule below, "Never commit, push, or deploy", is path (a)'s rule.
+  On path (b), agents commit and push to `main` only what the owner approved
+  in chat. They never push to the production branch, never deploy to production,
+  and never skip the git hooks.
+- CI runs on every push to `main` and on every pull request.
+- Decide the production branch before a custom domain is attached: see
+  `.agents/setup/build.md`, the conflict between agents and Vercel deploying
+  `main`.
+- Account and key steps follow `.agents/setup/accounts.md`.
+
+For both paths, the approval path for guarded changes is being decided. See
+`.agents/setup/lint.md`, section on approving guarded changes.
+
 ## Rules for the whole install
 
 - Never commit, push, or deploy. The user commits when you finish.
