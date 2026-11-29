@@ -47,6 +47,8 @@ the agent it names, call the script again, and do what it prints. Read
    - `DONE: <summary>`: go to step 5.
 
    Don't read an agent's report to decide what to do. The script reads it.
+   The same agent can come up more than once, like Test-Agent in Write mode
+   again to fix one test. Run it each time the script names it.
 
 5. **Report to the person.** Use exactly these headings:
 

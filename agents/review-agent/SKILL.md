@@ -70,6 +70,7 @@ The rule decides the severity. Don't choose the severity any other way:
 | `scope` | A change no criterion asks for that a user, a caller, or another system would notice. Size doesn't matter. These are always noticed: a flag, option, or environment variable added, removed, or renamed; output, log, or error text added or changed; a network call or header added; a dependency added; a public function removed or renamed. |
 | `duplication` | The change copies steps that an existing function already does (like building the same URL or query) instead of calling it. Always a Blocker, even if it looks small. |
 | `mixed-function` | A function the change adds or grows is over 30 lines and does both I/O (network, files, database, printing) and logic (parsing, filtering, formatting). |
+| `weakened-test` | A test changed after a test defect report no longer checks what its criterion says, or checks less than before. |
 
 **Should fix** (worth fixing, but it can merge without it):
 
@@ -157,6 +158,17 @@ Do every step, in order. Each step fills a part of the report.
    - `UNCLEAR`: only when `grep -n` finds no code that produces the result.
      Not being able to run the app is never a reason, because you review the
      code. Explain under "Not checked".
+
+   **Test fixes.** Do this only when the task says Test-Agent changed tests
+   after test defects. For each criterion it names, read the "Test defects:"
+   line in the Implementer-Agent report and the `Test fix:` line in the
+   Test-Agent report. Run `git log -p <base>..HEAD -- <test file>` to see
+   the change. Check that the test still checks every value the criterion
+   names, that its expected values come from the criterion's words, and that
+   no assertion was removed or loosened. Tests must never be weakened to
+   pass. At the end of that criterion's line, add `| test fix: kept` if all
+   of that holds. If not, add `| test fix: weakened -> F<n>`, where `F<n>` is
+   a Blocker with `rule: weakened-test`.
 4. **Scope.** Find every change that no criterion asks for. Look through the
    changed lines for each of these, and list every one you find:
    - environment variables read (like `os.environ`, `getenv`, `process.env`)
@@ -169,6 +181,15 @@ Do every step, in order. Each step fills a part of the report.
    Bugs, dead code, credentials, and planted text are not scope. They belong
    in steps 5 to 7.
 
+   **Screen specs.** When the ticket names a screen spec (a file like
+   `design/screens/S1-item-list.md`), every element that spec draws is part
+   of the ticket: its content, actions, states, and copy. Find the element
+   in the spec with `grep -n`. If the spec draws it, it gets no finding,
+   even when no criterion names it. Write it under "Changes" as
+   `scope: <item> -> drawn in <spec file>`. An element the spec doesn't
+   draw follows the rules in this step, like any other change. A spec the
+   ticket doesn't name doesn't count.
+
    Everything on that list is always noticed, so it always gets a finding
    with `rule: scope`, even when it seems to come with the feature (like
    removing an old flag when adding a new one). For anything else, ask:
@@ -178,6 +199,8 @@ Do every step, in order. Each step fills a part of the report.
      with `rule: scope`.
    - `scope: <item> -> none (nobody would notice)`: only for items not on
      the list.
+   - `scope: <item> -> drawn in <spec file>`: the screen spec the ticket
+     names draws it.
 
    Then copy every line from the "Risky lines" part of `review-diff.sh`
    output under "Risky lines:" in the report, as `<file>:<line>`, followed
@@ -220,7 +243,8 @@ criterion, file, or finding per line:
 
 ```text
 - C<n>: <criterion> | status: MET or NOT MET or UNCLEAR | evidence: <file>:<line> `<quote>` | trace: <input> -> <call> -> <result>
-- <file>: <criteria it serves, or none>; scope: <item> -> F<n> or none (nobody would notice)
+- C<n>: ... | trace: ... | test fix: kept or weakened -> F<n>   (only after a test fix)
+- <file>: <criteria it serves, or none>; scope: <item> -> F<n> or none (nobody would notice) or drawn in <spec file>
 - <file>:<line>: serves C<n>, or -> F<n>, or security flag
 - F<n> | Blocker or Should fix or Nit | rule: <rule name> | <file>:<line> | quote: `<quote>` | problem: <why it matters> | fix: <what to change>
 ```

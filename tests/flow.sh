@@ -26,7 +26,7 @@ new_project() {
     echo "title: $a" > "$p/.agents/skills/$a/agent.yaml"
     cat > "$p/.agents/skills/$a/check.sh" <<STUB
 #!/usr/bin/env bash
-echo "stub check for $a, args: \$*"
+echo "stub check for $a, args: \$*, FIX_TESTS=\${FIX_TESTS:-}"
 [ "\${FAIL_CHECK:-}" = "$a" ] && { echo "FAIL: stub"; exit 1; }
 exit 0
 STUB
@@ -86,8 +86,13 @@ git -C "$proj" log --format=%s main..HEAD | grep -q '^ITEM-1: test-agent (write)
 echo "ok: full order"
 
 # 2. A failing Verify sends the work back, with the report named. Past the limit, it asks.
+# Logs left from an earlier ticket are moved at start, so the cap counts only this one.
 proj="$tmp/back"; new_project "$proj"
+echo "logs/" >> "$proj/.git/info/exclude"
+mkdir -p "$proj/logs/implementer"; echo older > "$proj/logs/implementer/run-7.log"
 t start ITEM-2 >/dev/null
+[ ! -e "$proj/logs/implementer/run-7.log" ] || say_fail "start: earlier implementer logs were not moved"
+ls "$proj"/.runs/ITEM-2/implementer-logs-*/run-7.log >/dev/null 2>&1 || say_fail "start: earlier implementer logs were not kept in .runs/ITEM-2/"
 agent 'Mode: Write' >/dev/null
 agent "$(echo "$IMPL_OK" | sed 's/Lint-Agent: needed/Lint-Agent: not needed/')" >/dev/null
 agent 'docs' >/dev/null
@@ -128,6 +133,74 @@ out="$(agent 'Stopped: the tests need a database this machine lacks')"
 expect "stopped" "ASK: Implementer-Agent stopped" "$out"
 out="$(t status)";                                expect "status" "Ticket: ITEM-4" "$out"
 echo "ok: no report, stopped, dirty start"
+
+# 5. A test defect: Implementer-Agent flags a wrong test, Test-Agent fixes only
+# that test, then the work goes on from Implementer-Agent. Each defect counts
+# as a return.
+IMPL_DEFECT='Stopped: None
+- C1: x | test: test_c1_x | before: FAIL | after: PASS | evidence: e
+- C2: audit log is JSON | test: test_c2_audit | before: FAIL | after: FAIL | evidence: e
+Test defects:
+- C2 | test: test_c2_audit | test expects: `audit_log: {` | criterion needs: `"audit_log": {` | evidence: logs/implementer/run-2.log:9 `FAIL: test_c2_audit`
+
+Needs approval:
+- None
+
+Handoffs:
+- Lint-Agent: needed | lint fails'
+FIX_OK='Mode: Write
+Test fix: C2 | test: test_c2_audit | changed | was: `audit_log: {` | now: `"audit_log": {` | criterion: `"audit_log": {`'
+proj="$tmp/defect"; new_project "$proj"
+echo "logs/" >> "$proj/.git/info/exclude"
+t start ITEM-5 >/dev/null
+agent 'Mode: Write' >/dev/null
+mkdir -p "$proj/logs/implementer"; echo old > "$proj/logs/implementer/run-1.log"
+out="$(agent "$IMPL_DEFECT")"
+expect "defect" "NEXT: test-agent" "$out"; expect "defect" "MODE: write" "$out"
+expect "defect" "fixing one test" "$out"; expect "defect" "test for C2" "$out"
+expect "defect" ".runs/ITEM-5/02-implementer-agent.md" "$out"
+[ ! -e "$proj/logs/implementer/run-1.log" ] || say_fail "defect: earlier implementer logs were not moved"
+out="$(t status)";                                expect "defect status" "Returns to Implementer-Agent: 1 of 2" "$out"
+out="$(t status)";                                expect "defect drops handoffs" "Steps left: test-agent:write implementer-agent docs-agent" "$out"
+out="$(agent "$FIX_OK")"
+expect "after fix" "NEXT: implementer-agent" "$out"; expect "after fix" "This is return 1: Test-Agent fixed the acceptance test for C2" "$out"
+grep -q 'FIX_TESTS=test_c2_audit$' "$proj/.runs/ITEM-5/03-test-agent-write.check.txt" || say_fail "defect: Test-Agent's check didn't get FIX_TESTS=test_c2_audit"
+grep -q 'FIX_TESTS=$' "$proj/.runs/ITEM-5/01-test-agent-write.check.txt" || say_fail "defect: the first Write run must not get FIX_TESTS"
+out="$(agent "$IMPL_DEFECT")";                    expect "second defect" "NEXT: test-agent" "$out"
+out="$(agent "$FIX_OK")";                         expect "second fix" "This is return 2" "$out"
+out="$(agent "$IMPL_OK")";                        expect "no defect after fix" "NEXT: lint-agent" "$out"
+agent 'lint' >/dev/null
+agent 'docs' >/dev/null
+agent '- C1 | result: PASS | e' no >/dev/null
+out="$(t next)";                                  expect "review hears of the fix" "Test-Agent changed acceptance tests on this branch" "$out"
+expect "review hears of the fix" "C2 (defect in .runs/ITEM-5/02-implementer-agent.md, fix in .runs/ITEM-5/03-test-agent-write.md)" "$out"
+agent 'Verdict: APPROVED' no >/dev/null
+out="$(agent 'Result: PASS' no)";                 expect "defect end" "DONE: ticket ITEM-5" "$out"
+expect "defect end flags" "Test-Agent changed the acceptance test for C2" "$out"
+
+# A third defect is past MAX_RETURNS: it asks.
+proj="$tmp/defect-limit"; new_project "$proj"
+t start ITEM-6 >/dev/null
+agent 'Mode: Write' >/dev/null
+agent "$IMPL_DEFECT" >/dev/null; agent "$FIX_OK" >/dev/null
+agent "$IMPL_DEFECT" >/dev/null; agent "$FIX_OK" >/dev/null
+out="$(agent "$IMPL_DEFECT")"
+expect "third defect" "ASK: Implementer-Agent reported a test defect for C2, and the work has already gone back 2 times" "$out"
+
+# Test-Agent keeps the test: a person decides. A failing test with no flag still asks.
+proj="$tmp/defect-kept"; new_project "$proj"
+t start ITEM-7 >/dev/null
+agent 'Mode: Write' >/dev/null
+agent "$IMPL_DEFECT" >/dev/null
+out="$(agent 'Mode: Write
+Test fix: C2 | test: test_c2_audit | not changed | why: the criterion asks for this text')"
+expect "fix kept" "ASK: Implementer-Agent reported a test defect for C2 on ticket ITEM-7, but Test-Agent kept the test" "$out"
+proj="$tmp/defect-other"; new_project "$proj"
+t start ITEM-8 >/dev/null
+agent 'Mode: Write' >/dev/null
+out="$(agent "$(echo "$IMPL_DEFECT" | sed 's/test_c1_x | before: FAIL | after: PASS/test_c1_x | before: FAIL | after: FAIL/')")"
+expect "unflagged fail" "ASK: Implementer-Agent couldn't make every acceptance test pass" "$out"
+echo "ok: test defect goes back to Test-Agent"
 
 if [ "$fail" -ne 0 ]; then
   echo "RESULT: FAIL"

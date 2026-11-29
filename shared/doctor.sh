@@ -2,6 +2,8 @@
 # Checks the agents installed in this project. Run it from anywhere:
 #   .agents/shared/doctor.sh            list what is installed and what each one still needs
 #   .agents/shared/doctor.sh --strict   also exit 1 when any agent is not ready
+#   .agents/shared/doctor.sh --fresh    also run the AGENTS.md commands in a
+#                                       fresh clone of HEAD, as CI does
 #
 # FAIL means the install itself is broken: run install.sh again.
 # NOT READY means an agent needs a line in AGENTS.md or a tool on this
@@ -12,10 +14,24 @@
 set -uo pipefail
 
 strict=0
-[ "${1:-}" = "--strict" ] && strict=1
+fresh=0
+for arg in "$@"; do
+  case "$arg" in
+    --strict) strict=1 ;;
+    --fresh) fresh=1 ;;
+  esac
+done
+
+# <!-- TAILOR: the AGENTS.md lines --fresh runs, in order, separated by "|".
+# The first one installs what the others need, as CI does. -->
+FRESH_LABELS='Install dependencies|Lint code|Lint docs|Lint agent files|Lint API spec|Build|Unit tests'
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$root"
+
+# Project settings. A value set in .agents/local/doctor.sh replaces the one
+# in this script. install.sh never changes that file.
+if [ -f .agents/local/doctor.sh ]; then . .agents/local/doctor.sh; fi
 
 fail=0
 not_ready=0
@@ -113,6 +129,32 @@ for manifest in .agents/skills/*/agent.yaml; do
 done
 
 [ "$found" -eq 1 ] || say_fail "Nothing is installed in .agents/skills/. Run install.sh."
+
+# A command that works only in a warm checkout (with built or generated
+# files, or installed packages, left over) fails in CI on the first push.
+# Run each command in a fresh clone of the last commit to catch that.
+if [ "$fresh" -eq 1 ] && [ -f AGENTS.md ]; then
+  echo "== Fresh clone of HEAD"
+  clone="$(mktemp -d)/fresh"
+  if git clone -q "$root" "$clone" 2>/dev/null; then
+    while IFS= read -r label; do
+      [ -n "$label" ] || continue
+      command="$(value_of "$label" | sed 's/^`\(.*\)`$/\1/')"
+      case "$command" in ""|None|None.) continue ;; esac
+      if (cd "$clone" && bash -c "$command") > "$clone.out" 2>&1 < /dev/null; then
+        echo "Fresh clone: $label works."
+      else
+        say_fail "\"$label\" fails in a fresh clone of HEAD, so CI will fail too. It may need a generated file or a package that only this checkout has. Command: $command. Last lines:"
+        tail -n 5 "$clone.out" | sed 's/^/  /'
+      fi
+    done <<EOF_LABELS
+$(echo "$FRESH_LABELS" | tr '|' '\n')
+EOF_LABELS
+  else
+    say_fail "couldn't clone $root into a temporary folder."
+  fi
+  rm -rf "$(dirname "$clone")"
+fi
 
 if [ "$fail" -ne 0 ]; then
   echo "RESULT: FAIL"
