@@ -62,8 +62,13 @@ Then the script prints `DONE`, and you test.
 - **At most 2 returns.** Work goes back at most twice per ticket: to
   Implementer-Agent with the report that sent it back, or to Test-Agent for
   a test defect. Both count. A third time, the run stops and asks you.
-- **Nothing leaves your machine.** The script never pushes or merges. Only
-  step 8 deploys, to staging, through Build-Agent's own rules.
+- **Only the ticket branch leaves your machine.** After each committed
+  step the script pushes `ticket/<id>` to origin, so the work and its
+  history survive the machine it runs on. CI runs only on pull requests and
+  `main`, so this starts no CI run. A failed push never stops the ticket.
+  Set `PUSH_BRANCH=0` in `.agents/local/ticket.sh` to keep it local. The
+  script never merges or pushes anything else. Only step 8 deploys, to
+  staging, through Build-Agent's own rules.
 
 ## Where things are
 

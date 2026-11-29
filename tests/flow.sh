@@ -152,6 +152,29 @@ out="$(t next)"
 case "$out" in *"The person answered"*) say_fail "resume: the decision stayed in the next agent's prompt" ;; esac
 echo "ok: resume after a decision"
 
+# 3d. Each committed step pushes the ticket branch to origin, when there is
+# one. A failed push never stops the ticket. PUSH_BRANCH=0 turns it off.
+proj="$tmp/push"; new_project "$proj"
+git init -q --bare "$tmp/push-remote.git"
+git -C "$proj" remote add origin "$tmp/push-remote.git"
+t start ITEM-10 >/dev/null
+[ -z "$(git -C "$tmp/push-remote.git" branch --list 'ticket/item-10')" ] || say_fail "push: pushed before any step committed"
+out="$(agent 'Mode: Write')";                     expect "push after a step" "Pushed ticket/item-10 to origin." "$out"
+expect "push after a step" "NEXT: implementer-agent" "$out"
+[ "$(git -C "$tmp/push-remote.git" rev-parse ticket/item-10 2>/dev/null)" = "$(git -C "$proj" rev-parse HEAD)" ] \
+  || say_fail "push: origin's ticket/item-10 isn't the step's commit"
+out="$(FAIL_CHECK=implementer-agent agent "$IMPL_OK")"
+case "$out" in *Pushed*) say_fail "push: pushed after a failed check" ;; esac
+git -C "$proj" remote set-url origin "$tmp/no-such-remote.git"
+out="$(agent "$IMPL_OK")";                        expect "push fails" "PUSH FAILED: ticket/item-10 stays local" "$out"
+expect "push fails, ticket goes on" "NEXT: lint-agent" "$out"
+mkdir -p "$proj/.agents/local"; echo "PUSH_BRANCH=0" > "$proj/.agents/local/ticket.sh"
+echo ".agents/local/" >> "$proj/.git/info/exclude"
+out="$(agent 'lint')"
+case "$out" in *Pushed*|*"PUSH FAILED"*) say_fail "push: PUSH_BRANCH=0 still pushed" ;; esac
+expect "push off" "NEXT: docs-agent" "$out"
+echo "ok: push the ticket branch"
+
 # 4. No report, an Implementer that stopped, and a dirty start.
 proj="$tmp/misc"; new_project "$proj"
 echo x > "$proj/stray.txt"

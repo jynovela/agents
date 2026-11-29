@@ -39,6 +39,16 @@ root="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "ASK: this folder 
 cd "$root"
 skills=".agents/skills"
 
+# Push the ticket branch to origin after each committed step, so the work
+# and its history survive the machine it runs on. CI runs only on pull
+# requests and main, so a pushed ticket branch starts no CI run. 0 turns
+# it off.
+PUSH_BRANCH=1
+
+# Project settings. A value set in .agents/local/ticket.sh replaces the one
+# in this script. install.sh never changes that file.
+if [ -f .agents/local/ticket.sh ]; then . .agents/local/ticket.sh; fi
+
 die() { echo "ASK: $*"; exit 2; }
 
 # --- state: one "key=value" per line in .runs/<id>/state ---------------------
@@ -128,7 +138,11 @@ print_next() {
       echo "For the person to read first:"
       get flags | tr ';' '\n' | sed '/^$/d; s/^/  - /'
     fi
-    echo "Nothing was pushed or merged. The person tests it, then merges and releases."
+    if [ "$PUSH_BRANCH" = 1 ] && git remote get-url origin >/dev/null 2>&1; then
+      echo "The branch is pushed to origin, and nothing was merged. The person tests it, then merges and releases."
+    else
+      echo "Nothing was pushed or merged. The person tests it, then merges and releases."
+    fi
     return
   fi
   step="${queue%% *}"
@@ -143,6 +157,20 @@ print_next() {
     echo "RETRY: this agent's last try failed its check. Add this to the prompt: Your last try failed the check. Read $(get last_check), fix what it lists, and save $out again."
   fi
   echo "THEN: .agents/flow/ticket.sh done"
+}
+
+# Pushes the ticket branch, when there is an origin. A failed push never
+# stops the ticket: the next committed step tries again.
+push_branch() {
+  local b
+  [ "$PUSH_BRANCH" = 1 ] || return 0
+  git remote get-url origin >/dev/null 2>&1 || return 0
+  b="$(get branch)"
+  if git push -q -u origin "$b" >> ".runs/$id/push.txt" 2>&1; then
+    echo "Pushed $b to origin."
+  else
+    echo "PUSH FAILED: $b stays local for now; the next step tries again. Output: .runs/$id/push.txt"
+  fi
 }
 
 flag() {
@@ -348,6 +376,7 @@ if [ -n "$(git status --porcelain)" ]; then
 $(cat "$pending")"
   if git commit -q -m "$msg" >> "$check_out" 2>&1; then
     rm -f "$pending"
+    push_branch
   else
     git reset -q
     echo "FAIL: the commit was refused, most likely by the pre-commit hook. Its output is above." >> "$check_out"

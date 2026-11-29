@@ -8,7 +8,8 @@
 # .agents/setup/lint.md).
 #
 # It runs on pull requests and on every push to main, so it also works when
-# agents commit straight to main.
+# agents commit straight to main. ticket.sh pushes ticket/<id> branches after
+# each step; keep them out of "push:" so those pushes start no run.
 #
 # There is no production deploy job here. With Vercel or a similar host,
 # production deploys when a person merges to main. See .agents/setup/build.md.
