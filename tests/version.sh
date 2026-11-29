@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Checks that install.sh records which library commit it installed, in
 # .agents/VERSION, that doctor.sh shows it, and that install.sh warns when
-# the agents clone is behind its origin/main.
+# the agents clone is behind its origin/main. An update prints what to adopt
+# from setup/adopt.md since the commit installed before.
 # Usage: tests/version.sh
 # It works in a temporary folder and changes nothing in this repo.
 
@@ -54,6 +55,29 @@ if echo "$out" | grep -q 'behind origin/main'; then
 else
   ok "no warning when the clone is up to date"
 fi
+
+# An update lists what to adopt since the commit installed before, and says
+# it needs an approval file.
+newest="$(sed -n 's/^## \([0-9-]\{10\}\)$/\1/p' "$root/setup/adopt.md" | head -n 1)"
+first_item="$(awk '/^## [0-9]/{n++} n==1 && /^- \*\*/{print; exit}' "$root/setup/adopt.md" | cut -c1-30)"
+sed -i.bak 's/^Commit date: .*/Commit date: 2000-01-01/' "$project/.agents/VERSION" && rm -f "$project/.agents/VERSION.bak"
+out="$("$lib/install.sh" "$project" docs-agent 2>&1)"
+if echo "$out" | grep -qF "New since your last install" && echo "$out" | grep -qF -- "$first_item"; then
+  ok "an update from an old commit prints the adopt list"
+else
+  say_fail "an update from 2000-01-01 should print \"New since your last install\" and \"$first_item\""
+fi
+echo "$out" | grep -qF 'commit it with an approval file' || say_fail "an update should say it needs an approval file"
+sed -i.bak "s/^Commit date: .*/Commit date: 2999-01-01/" "$project/.agents/VERSION" && rm -f "$project/.agents/VERSION.bak"
+out="$("$lib/install.sh" "$project" docs-agent 2>&1)"
+echo "$out" | grep -qF "New since your last install" && say_fail "an update newer than every adopt entry still printed the list"
+[ -n "$newest" ] && ok "no adopt list when nothing is newer than $newest"
+
+# INSTALL's update steps name the approval file, the hook, and the list.
+sec="$(sed -n '/^## Updating the agents/,/^## /p' "$root/INSTALL.md")"
+for want in 'approval file' 'SessionStart' 'adopt.md' 'KEEP_TAILORED=0'; do
+  echo "$sec" | grep -qF -- "$want" || say_fail "INSTALL.md \"Updating the agents\" doesn't mention $want"
+done
 
 echo
 if [ "$fail" -eq 0 ]; then
