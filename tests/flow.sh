@@ -111,6 +111,8 @@ agent '- C1 | result: PASS | e' no >/dev/null
 agent 'Verdict: APPROVED' no >/dev/null
 out="$(agent 'Result: BLOCK' no)";                expect "third return" "ASK: Security-Agent's result is BLOCK" "$out"
 out="$(t done)";                                  expect "ask holds" "ASK:" "$out"
+out="$(t resume --decision "owner: one more try")"
+expect "resume past the limit" "NEXT: implementer-agent" "$out"
 echo "ok: send back and limit"
 
 # 3. A failed check retries the same agent once, then asks. Nothing is committed.
@@ -120,6 +122,35 @@ out="$(FAIL_CHECK=test-agent agent 'Mode: Write')"; expect "check fail 1" "NEXT:
 [ "$(git -C "$proj" log --oneline main..HEAD | wc -l | tr -d ' ')" = "0" ] || say_fail "check: a failed check must not commit"
 out="$(FAIL_CHECK=test-agent agent 'Mode: Write')"; expect "check fail 2" "ASK: test-agent failed its check 2 times" "$out"
 echo "ok: failed check"
+
+# 3b. After an ASK, "resume --decision" records the person's answer and goes
+# on with the same step. It never skips the step or passes its check.
+out="$(t next)";                                  expect "ask on next" "ASK: test-agent failed its check 2 times" "$out"
+expect "ask names resume" "resume --decision" "$out"
+if t resume >/dev/null; then say_fail "resume: ran without --decision"; fi
+if t resume --decision "" >/dev/null; then say_fail "resume: ran with an empty --decision"; fi
+out="$(t next)";                                  expect "ask holds after refused resume" "ASK:" "$out"
+out="$(t resume --decision "owner: rerun, the stub was wrong")"
+code=$?
+[ "$code" -eq 0 ] || say_fail "resume: exit $code"
+expect "resume" "NEXT: test-agent" "$out"; expect "resume" "MODE: write" "$out"
+expect "resume prompt" 'The person answered the last stop: "owner: rerun, the stub was wrong"' "$out"
+grep -q '^tries=0$' "$proj/.runs/ITEM-3/state" || say_fail "resume: tries was not reset"
+grep -qF 'Decision: owner: rerun, the stub was wrong' "$proj/.runs/ITEM-3/decisions.md" || say_fail "resume: decisions.md lacks the decision"
+grep -qF 'ASK: test-agent failed its check 2 times' "$proj/.runs/ITEM-3/decisions.md" || say_fail "resume: decisions.md lacks the ASK it answered"
+[ "$(git -C "$proj" log --oneline main..HEAD | wc -l | tr -d ' ')" = "0" ] || say_fail "resume: must not commit"
+if t resume --decision "again" >/dev/null; then say_fail "resume: ran with no ASK open"; fi
+# The check still runs: two more failures ask again.
+FAIL_CHECK=test-agent agent 'Mode: Write' >/dev/null
+out="$(FAIL_CHECK=test-agent agent 'Mode: Write')"; expect "fail after resume" "ASK: test-agent failed its check 2 times" "$out"
+t resume --decision "owner: go on" >/dev/null
+out="$(agent 'Mode: Write')";                     expect "pass after resume" "NEXT: implementer-agent" "$out"
+msg="$(git -C "$proj" log -1 --format=%B)"
+expect "commit records decisions" "Decision: owner: rerun, the stub was wrong" "$msg"
+expect "commit records decisions" "Decision: owner: go on" "$msg"
+out="$(t next)"
+case "$out" in *"The person answered"*) say_fail "resume: the decision stayed in the next agent's prompt" ;; esac
+echo "ok: resume after a decision"
 
 # 4. No report, an Implementer that stopped, and a dirty start.
 proj="$tmp/misc"; new_project "$proj"
@@ -131,6 +162,8 @@ out="$(t done)";                                  expect "no report" "RETRY:" "$
 agent 'Mode: Write' >/dev/null
 out="$(agent 'Stopped: the tests need a database this machine lacks')"
 expect "stopped" "ASK: Implementer-Agent stopped" "$out"
+out="$(t resume --decision "owner: the database is up now")"
+expect "resume after stop" "NEXT: implementer-agent" "$out"
 out="$(t status)";                                expect "status" "Ticket: ITEM-4" "$out"
 echo "ok: no report, stopped, dirty start"
 

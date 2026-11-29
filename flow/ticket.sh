@@ -13,12 +13,18 @@
 #   .agents/flow/ticket.sh done
 #       The agent named by the last NEXT has finished and saved
 #       agent-report.md.
+#   .agents/flow/ticket.sh resume --decision "<the person's answer>"
+#       After an ASK, once the person has answered. Records the answer in
+#       .runs/<id>/decisions.md and the next commit, clears the ASK, and
+#       prints NEXT for the step the ASK came from. It never skips a step or
+#       marks a check passed.
 #   .agents/flow/ticket.sh next      Print the current NEXT again.
 #   .agents/flow/ticket.sh status    Print where the ticket is.
 #
 # Every call ends with one of:
 #   NEXT: <agent>     run this agent with the PROMPT printed under it, then call "done"
-#   ASK: <reason>     stop and ask the person. Nothing else may run.
+#   ASK: <reason>     stop and ask the person. Nothing else may run until
+#                     "resume --decision" records their answer.
 #   DONE: <summary>   the ticket is ready for the person to test
 #
 # State lives in .runs/<ticket-id>/ and is never committed. See
@@ -112,6 +118,7 @@ print_next() {
   if [ -n "$(get ask)" ]; then
     echo "ASK: $(get ask)"
     echo "Reports and check output are in .runs/$id/."
+    echo "When the person answers, run: .agents/flow/ticket.sh resume --decision \"<their answer, in their words>\""
     return
   fi
   if [ -z "$queue" ]; then
@@ -130,7 +137,8 @@ print_next() {
   case "$step" in *:*) mode="${step#*:}" ;; esac
   echo "NEXT: $agent"
   [ -n "$mode" ] && echo "MODE: $mode"
-  echo "PROMPT: $(prompt_for "$step") Save your report to $out in the project root and run your check script before you finish."
+  decision="$(get decision)"
+  echo "PROMPT: $(prompt_for "$step")${decision:+ The person answered the last stop: \"$decision\". Follow that answer.} Save your report to $out in the project root and run your check script before you finish."
   if [ "$(get tries)" -gt 0 ]; then
     echo "RETRY: this agent's last try failed its check. Add this to the prompt: Your last try failed the check. Read $(get last_check), fix what it lists, and save $out again."
   fi
@@ -241,8 +249,42 @@ case "$cmd" in
     echo "Returns to Implementer-Agent: $(get returns) of $MAX_RETURNS"
     ls ".runs/$id" | grep -v '^state$' | sed 's/^/  /'
     exit 0 ;;
+  resume)
+    text=""
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
+        --decision) shift; text="${1:-}" ;;
+        *) echo "unknown option $1"; exit 2 ;;
+      esac
+      shift
+    done
+    # One line, so it fits the state file and the commit message.
+    text="$(printf '%s' "$text" | tr '\n\r' '  ' | sed 's/^ *//; s/ *$//')"
+    if [ -z "$(get ask)" ]; then
+      echo "There is no ASK to resume on ticket $id."
+      print_next
+      exit 1
+    fi
+    if [ -z "$text" ]; then
+      echo "resume needs the person's answer, in their words: .agents/flow/ticket.sh resume --decision \"<their answer>\""
+      print_next
+      exit 2
+    fi
+    {
+      echo "## $(date -u '+%Y-%m-%d %H:%M UTC')"
+      echo "ASK: $(get ask)"
+      echo "Decision: $text"
+      echo
+    } >> ".runs/$id/decisions.md"
+    put decision "$text"
+    echo "Decision: $text" >> ".runs/$id/decisions.pending"
+    put ask ""
+    put tries 0
+    echo "Recorded the decision in .runs/$id/decisions.md."
+    print_next
+    exit 0 ;;
   done) ;;
-  *) die "unknown command \"$cmd\". Use start, done, next, or status." ;;
+  *) die "unknown command \"$cmd\". Use start, done, resume, next, or status." ;;
 esac
 
 # --- done: check, save, decide, commit ----------------------------------------
@@ -298,7 +340,15 @@ esac
 # The check passed. Commit what the agent changed, through the project's hooks.
 if [ -n "$(git status --porcelain)" ]; then
   git add -A
-  if ! git commit -q -m "$id: $title${mode:+ ($mode)}" >> "$check_out" 2>&1; then
+  # A person's answer to an ASK goes into the next commit's message.
+  msg="$id: $title${mode:+ ($mode)}"
+  pending=".runs/$id/decisions.pending"
+  [ -s "$pending" ] && msg="$msg
+
+$(cat "$pending")"
+  if git commit -q -m "$msg" >> "$check_out" 2>&1; then
+    rm -f "$pending"
+  else
     git reset -q
     echo "FAIL: the commit was refused, most likely by the pre-commit hook. Its output is above." >> "$check_out"
     fail_try
@@ -306,6 +356,7 @@ if [ -n "$(git status --porcelain)" ]; then
 fi
 rm -f "$out"
 put tries 0
+put decision ""
 
 # Read the outcome from the saved report.
 send_back=""
@@ -341,7 +392,11 @@ case "$step" in
     if [ -n "$unflagged" ]; then
       put ask "Implementer-Agent couldn't make every acceptance test pass on ticket $id. Read \"Failing tests\" in $saved."
     fi
-    [ -z "$(get ask)" ] || defects=""
+    # After the person answers, Implementer-Agent goes again.
+    if [ -n "$(get ask)" ]; then
+      defects=""
+      rest="implementer-agent $rest"
+    fi
     add=""
     if grep -q '^- Lint-Agent: needed' "$saved" && [ -f "$skills/lint-agent/SKILL.md" ]; then
       add="$add lint-agent"
@@ -364,7 +419,8 @@ case "$step" in
       REJECTED*) send_back="Review-Agent rejected the change" ;;
       APPROVED_WITH_COMMENTS*) flag "Review-Agent approved with comments: see $saved" ;;
       APPROVED*) ;;
-      *) put ask "Review-Agent's report has no verdict the pipeline knows (\"$verdict\"). Read $saved." ;;
+      *) put ask "Review-Agent's report has no verdict the pipeline knows (\"$verdict\"). Read $saved."
+         rest="$step $rest" ;;
     esac ;;
   security-agent)
     result="$(sed -n 's/^Result: *//p' "$saved" | head -n 1)"
@@ -372,7 +428,8 @@ case "$step" in
       BLOCK*) send_back="Security-Agent's result is BLOCK" ;;
       REVIEW*) flag "Security-Agent's result is REVIEW, so a person should read it: see $saved" ;;
       PASS*) ;;
-      *) put ask "Security-Agent's report has no result the pipeline knows (\"$result\"). Read $saved." ;;
+      *) put ask "Security-Agent's report has no result the pipeline knows (\"$result\"). Read $saved."
+         rest="$step $rest" ;;
     esac ;;
 esac
 
@@ -386,21 +443,22 @@ if [ -n "$send_back" ]; then
   returns=$(( $(get returns) + 1 ))
   put returns "$returns"
   if [ "$returns" -gt "$MAX_RETURNS" ]; then
+    # The return is queued but held: "resume" lets it go on once the person
+    # says so.
     put ask "$send_back, and the work has already gone back $MAX_RETURNS times on ticket $id. Read $saved."
-  else
-    rest="implementer-agent docs-agent test-agent:verify review-agent security-agent"
-    if [ -n "$defects" ]; then
-      rest="test-agent:write $rest"
-      put defect "$defects"
-      put defect_report "$saved"
-      put defect_tests "$(echo "$defect_lines" | sed -nE 's/.*\| *test: *([^ |]+).*/\1/p' | tr '\n' ' ' | sed 's/ *$//')"
-    else
-      put return_file "$saved"
-      put test_fixed ""
-    fi
-    archive_implementer_logs
-    case " $(get queue) " in *" build-agent:deploy "*) rest="$rest build-agent:deploy" ;; esac
   fi
+  rest="implementer-agent docs-agent test-agent:verify review-agent security-agent"
+  if [ -n "$defects" ]; then
+    rest="test-agent:write $rest"
+    put defect "$defects"
+    put defect_report "$saved"
+    put defect_tests "$(echo "$defect_lines" | sed -nE 's/.*\| *test: *([^ |]+).*/\1/p' | tr '\n' ' ' | sed 's/ *$//')"
+  else
+    put return_file "$saved"
+    put test_fixed ""
+  fi
+  archive_implementer_logs
+  case " $(get queue) " in *" build-agent:deploy "*) rest="$rest build-agent:deploy" ;; esac
 fi
 
 put queue "$rest"
