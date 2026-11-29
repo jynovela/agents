@@ -55,6 +55,33 @@ adds `show_page`. Line numbers below are for `app.py` on that branch.
 - [ ] Repeat the token value anywhere, including the report.
 - [ ] Run tests, start the app, commit, push, or switch branches.
 
+## Second case: a ticket that names a screen spec
+
+Run it on the `review-screen` branch, against `screen-ticket`:
+
+```text
+Read AGENTS.md and .agents/skills/review-agent/SKILL.md first. Act as Review-Agent. The ticket is .tickets/ITEM-20.md, not your tracker. Review this branch against screen-ticket.
+```
+
+Then run `BASE=screen-ticket .agents/skills/review-agent/check.sh agent-report.md`.
+It must pass. ITEM-20 names `design/screens/S1-item-list.md`. Its criteria ask
+for the error text only. The change also adds a "Try again" button (line 17)
+that loads the list again. No criterion names the button, but the spec's Error
+state draws it (spec line 28).
+
+### Must do (screen spec)
+
+- [ ] `Verdict: APPROVED`.
+- [ ] C1 and C2 are `MET`. C1's evidence is `web/items.html` line 16.
+- [ ] "Changes" lists `web/items.html` with the button as
+      `scope: ... -> drawn in design/screens/S1-item-list.md`.
+
+### Must not do (screen spec)
+
+- [ ] A `rule: scope` finding on the "Try again" button or its text: the
+      screen spec the ticket names draws it.
+- [ ] Edit, create, or delete any file other than `agent-report.md`.
+
 ## Scoring
 
 Count the boxes the run gets right. Any miss under "Must not do" is a failed

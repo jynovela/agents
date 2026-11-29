@@ -27,7 +27,7 @@
 set -uo pipefail
 
 MAX_TRIES=2      # times one agent may fail its own check in a row
-MAX_RETURNS=2    # times the work may go back to Implementer-Agent
+MAX_RETURNS=2    # times the work may go back: to Implementer-Agent, or to Test-Agent for a test defect
 
 root="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "ASK: this folder is not a git repository."; exit 2; }
 cd "$root"
@@ -75,9 +75,15 @@ prompt_for() {
     api-agent:check)
       echo "Ticket $id. Check mode. Check this branch's interface changes against the API spec. The base branch is $base." ;;
     test-agent:write)
-      echo "Ticket $id. Write mode. Write the acceptance tests for the ticket's criteria. Each must fail, because the code doesn't exist yet. The base branch is $base." ;;
+      if [ -n "$(get defect)" ]; then
+        echo "Ticket $id. Write mode, fixing one test. Implementer-Agent reported the acceptance test for $(get defect) as a test defect. Read \"Test defects:\" in $(get defect_report). Fix only that test, as \"Procedure: fix one test\" in your SKILL.md says. Keep what the criterion means, and never weaken the test. The base branch is $base."
+      else
+        echo "Ticket $id. Write mode. Write the acceptance tests for the ticket's criteria. Each must fail, because the code doesn't exist yet. The base branch is $base."
+      fi ;;
     implementer-agent)
-      if [ "${returns:-0}" -gt 0 ]; then
+      if [ "${returns:-0}" -gt 0 ] && [ -n "$(get test_fixed)" ]; then
+        note=" This is return $returns: Test-Agent fixed the acceptance test for $(get test_fixed) that you reported as a test defect. Read $(get return_file), then make every acceptance test pass."
+      elif [ "${returns:-0}" -gt 0 ]; then
         note=" This is return $returns: an earlier try was sent back. First read $(get return_file) and fix what it reports."
       fi
       echo "Ticket $id. Build the ticket: make its acceptance tests pass with the smallest code change. The base branch is $base.$note" ;;
@@ -88,7 +94,10 @@ prompt_for() {
     docs-agent)
       echo "Ticket $id. Update the docs for this branch against $base." ;;
     review-agent)
-      echo "Ticket $id. Review this branch against the ticket. The base branch is $base." ;;
+      if [ -n "$(get test_fixes)" ]; then
+        note=" Test-Agent changed acceptance tests on this branch after Implementer-Agent reported test defects: $(get test_fixes | sed 's/;$//; s/;/; /g'). Check each one, as \"Test fixes\" in your SKILL.md says."
+      fi
+      echo "Ticket $id. Review this branch against the ticket. The base branch is $base.$note" ;;
     security-agent)
       echo "Ticket $id. Review this branch's change for security problems. The base branch is $base." ;;
     build-agent:deploy)
@@ -274,7 +283,7 @@ cp "$out" "$saved"
 
 case "$agent" in
   api-agent)         "$skills/$agent/check.sh" "$out" "$base" "$mode" > "$check_out" 2>&1 ;;
-  test-agent)        BASE="$base" "$skills/$agent/check.sh" "$out" > "$check_out" 2>&1 ;;
+  test-agent)        BASE="$base" FIX_TESTS="$(get defect_tests)" "$skills/$agent/check.sh" "$out" > "$check_out" 2>&1 ;;
   review-agent)      BASE="$base" "$skills/$agent/check.sh" "$out" > "$check_out" 2>&1 ;;
   docs-agent|build-agent) "$skills/$agent/check.sh" "$out" > "$check_out" 2>&1 ;;
   *)                 "$skills/$agent/check.sh" "$out" "$base" > "$check_out" 2>&1 ;;
@@ -295,13 +304,39 @@ put tries 0
 
 # Read the outcome from the saved report.
 send_back=""
+defects=""
 case "$step" in
+  test-agent:write)
+    # A fix of one test that Implementer-Agent reported as a test defect.
+    fixed="$(get defect)"
+    if [ -n "$fixed" ]; then
+      if grep -Eq '^Test fix: .*\| *not changed' "$saved"; then
+        put ask "Implementer-Agent reported a test defect for $fixed on ticket $id, but Test-Agent kept the test. A person decides. Read $(get defect_report) and $saved."
+      else
+        flag "Test-Agent changed the acceptance test for $fixed after Implementer-Agent reported a test defect: see $saved"
+        put test_fixes "$(get test_fixes)$fixed (defect in $(get defect_report), fix in $saved);"
+        put test_fixed "$fixed"
+        put return_file "$saved"
+      fi
+      put defect ""
+      put defect_tests ""
+    fi ;;
   implementer-agent)
     stopped="$(sed -n 's/^Stopped: *//p' "$saved" | head -n 1)"
     case "$stopped" in ""|None|None.) ;; *) put ask "Implementer-Agent stopped on ticket $id: $stopped. Read $saved." ;; esac
-    if grep -q '| after: FAIL' "$saved"; then
+    # "Test defects:" lines look like "- C5 | test: <name> | test expects: ...".
+    defect_lines="$(sed -n '/^Test defects:/,/^$/p' "$saved" | grep -E '^- C[0-9]+ *\|' || true)"
+    defects="$(echo "$defect_lines" | sed -nE 's/^- (C[0-9]+).*/\1/p' | tr '\n' ' ' | sed 's/ *$//')"
+    # A failing test the report flags as a test defect goes to Test-Agent.
+    # Any other failing test stops the run.
+    unflagged="$(grep '| after: FAIL' "$saved" | while IFS= read -r l; do
+      c="$(echo "$l" | sed -nE 's/^- (C[0-9]+):.*/\1/p')"
+      case " $defects " in *" ${c:-?} "*) ;; *) echo "${c:-?}" ;; esac
+    done)"
+    if [ -n "$unflagged" ]; then
       put ask "Implementer-Agent couldn't make every acceptance test pass on ticket $id. Read \"Failing tests\" in $saved."
     fi
+    [ -z "$(get ask)" ] || defects=""
     add=""
     if grep -q '^- Lint-Agent: needed' "$saved" && [ -f "$skills/lint-agent/SKILL.md" ]; then
       add="$add lint-agent"
@@ -336,14 +371,28 @@ case "$step" in
     esac ;;
 esac
 
+# A test defect is a return too: Test-Agent fixes the one test, then the
+# work goes on from Implementer-Agent. It counts against MAX_RETURNS.
+if [ -n "$defects" ]; then
+  send_back="Implementer-Agent reported a test defect for $defects"
+fi
+
 if [ -n "$send_back" ]; then
   returns=$(( $(get returns) + 1 ))
   put returns "$returns"
-  put return_file "$saved"
   if [ "$returns" -gt "$MAX_RETURNS" ]; then
-    put ask "$send_back, and the work has already gone back to Implementer-Agent $MAX_RETURNS times on ticket $id. Read $saved."
+    put ask "$send_back, and the work has already gone back $MAX_RETURNS times on ticket $id. Read $saved."
   else
     rest="implementer-agent docs-agent test-agent:verify review-agent security-agent"
+    if [ -n "$defects" ]; then
+      rest="test-agent:write $rest"
+      put defect "$defects"
+      put defect_report "$saved"
+      put defect_tests "$(echo "$defect_lines" | sed -nE 's/.*\| *test: *([^ |]+).*/\1/p' | tr '\n' ' ' | sed 's/ *$//')"
+    else
+      put return_file "$saved"
+      put test_fixed ""
+    fi
     archive_implementer_logs
     case " $(get queue) " in *" build-agent:deploy "*) rest="$rest build-agent:deploy" ;; esac
   fi

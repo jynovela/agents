@@ -71,6 +71,9 @@ while IFS= read -r line; do
     say_fail "criterion line lacks \"C<n>:\" or \"status: MET|NOT MET|UNCLEAR\": ${line:0:60}"
     continue
   fi
+  if echo "$line" | grep -q 'test fix: *weakened' && ! echo "$line" | grep -Eq 'test fix: *weakened *-> *F[0-9]+'; then
+    say_fail "$id says \"test fix: weakened\" but names no finding; write \"test fix: weakened -> F<n>\""
+  fi
   [ "$status" = "NOT MET" ] && not_met=$((not_met + 1))
   [ "$status" = "UNCLEAR" ] && { echo "  UNCLEAR  $id"; continue; }
   file="$(echo "$line" | sed -nE 's/.*evidence: *([^ :`]+):([0-9]+).*/\1/p')"
@@ -103,7 +106,7 @@ while IFS= read -r line; do
     *) say_fail "$id: severity must be Blocker, Should fix, or Nit, found \"$sev\""; continue ;;
   esac
   case "$rule" in
-    criterion|behavior|scope|duplication|mixed-function) want=Blocker ;;
+    criterion|behavior|scope|duplication|mixed-function|weakened-test) want=Blocker ;;
     unrelated-change|dead-code|too-large|clarity) want="Should fix" ;;
     nit) want=Nit ;;
     *) want="" ;;
@@ -146,9 +149,13 @@ scope_n=0
 while IFS= read -r item; do
   [ -n "$item" ] || continue
   scope_n=$((scope_n + 1))
-  ref="$(echo "$item" | sed -nE 's/.*-> *(F[0-9]+|none).*/\1/p')"
+  ref="$(echo "$item" | sed -nE 's/.*-> *(F[0-9]+|none|drawn in).*/\1/p')"
+  spec="$(echo "$item" | sed -nE 's/.*-> *drawn in *`?([^` ]+).*/\1/p')"
   if [ -z "$ref" ]; then
-    say_fail "scope item lacks \"-> F<n>\" or \"-> none\": ${item:0:60}"
+    say_fail "scope item lacks \"-> F<n>\", \"-> none\", or \"-> drawn in <spec file>\": ${item:0:60}"
+  elif [ "$ref" = "drawn in" ]; then
+    if [ -n "$spec" ] && [ -f "$spec" ]; then echo "  OK  drawn in $spec: ${item:0:50}"
+    else say_fail "scope item says \"drawn in\", but the spec file \"$spec\" doesn't exist: ${item:0:60}"; fi
   elif [ "$ref" = none ] && echo "$item" | grep -Eqi 'flag|option|env|variable|header|network|dependenc|removed|renamed'; then
     say_fail "scope item is a kind that is always noticed, so it needs a finding, not \"-> none\": ${item:0:60}"
   elif [ "$ref" != none ]; then
