@@ -31,6 +31,21 @@ DEV_START='dev/start.sh'
 DEV_STOP='dev/stop.sh'
 DEV_HEALTH='dev/health.sh'
 
+# <!-- TAILOR: the command that starts the app for acceptance runs, when it
+# differs from DEV_START. Use a server that doesn't watch files, like
+# "next build && next start" instead of "next dev": tests, reset scripts, and
+# this check write files while the tests run, and a watching dev server
+# recompiles and reloads open pages under them. Empty uses DEV_START. The
+# app's stop command (DEV_STOP) must stop it too. -->
+ACCEPT_START=''
+
+# <!-- TAILOR: the app's log file, and lines in it that mean the app
+# recompiled or reloaded. The lines the app logs during the acceptance tests
+# are saved with the run, and reload lines are printed, so "the app reloaded
+# during the test" shows up in the check output. Empty APP_LOG turns it off. -->
+APP_LOG=''
+RELOAD_PATTERN='Compil(ing|ed)|[Rr]eload|[Rr]estart|Fast Refresh|HMR'
+
 # <!-- TAILOR: a prefix for every test command, so tickets that run at the
 # same time in other worktrees take turns with a shared service, like one
 # test database. Empty runs the tests as they are. Example:
@@ -141,16 +156,28 @@ run_test_cmd() {
 # Restarts the app, runs both test suites, and prints the raw output followed
 # by result lines. The last line is RUN_DONE when it finished.
 run_all() {
-  local acc_out unit_out t unit_failing acc_failing
+  local acc_out unit_out t unit_failing acc_failing start log_from=0
   stop_app
-  if [ -n "$DEV_START" ]; then
-    if ! eval "$DEV_START" >/dev/null 2>&1; then
-      echo "START_FAILED: $DEV_START"
+  start="${ACCEPT_START:-$DEV_START}"
+  if [ -n "$start" ]; then
+    echo "APP_START $start"
+    if ! eval "$start" >/dev/null 2>&1; then
+      echo "START_FAILED: $start"
     fi
   fi
+  [ -n "$APP_LOG" ] && [ -f "$APP_LOG" ] && log_from="$(wc -l < "$APP_LOG" | tr -d ' ')"
   echo "== Acceptance tests: $ACCEPT_CMD"
   acc_out="$(run_test_cmd "$ACCEPT_CMD" 2>&1)"
   echo "$acc_out"
+  if [ -n "$APP_LOG" ]; then
+    echo "== App log during the acceptance tests: $APP_LOG"
+    if [ -f "$APP_LOG" ]; then
+      tail -n +"$((log_from + 1))" "$APP_LOG"
+      tail -n +"$((log_from + 1))" "$APP_LOG" | grep -E -- "$RELOAD_PATTERN" | sed 's/^/APP_RELOAD /'
+    else
+      echo "(no log file)"
+    fi
+  fi
   echo "== Unit tests: $UNIT_CMD"
   unit_out="$(run_test_cmd "$UNIT_CMD" 2>&1)"
   echo "$unit_out"
@@ -281,7 +308,7 @@ cmd_lintfixed() {
 case "${1:-}" in
   tests) cmd_tests ;;
   stop) stop_app ;;
-  raw) run_all | grep -E '^(STOP_FAILED|START_FAILED|ACCEPT_RESULT|UNIT_SUMMARY|UNIT_FAIL|RUN_DONE)' ;;
+  raw) run_all | grep -E '^(STOP_FAILED|START_FAILED|APP_START|APP_RELOAD|ACCEPT_RESULT|UNIT_SUMMARY|UNIT_FAIL|RUN_DONE)' ;;
   files) cmd_files ;;
   handoffs) cmd_handoffs ;;
   lintfixed) cmd_lintfixed ;;

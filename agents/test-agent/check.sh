@@ -32,6 +32,21 @@ DEV_START='dev/start.sh'
 DEV_STOP='dev/stop.sh'
 DEV_HEALTH='dev/health.sh'
 
+# <!-- TAILOR: the command that starts the app for acceptance runs, when it
+# differs from DEV_START. Use a server that doesn't watch files, like
+# "next build && next start" instead of "next dev": tests, reset scripts, and
+# this check write files while the tests run, and a watching dev server
+# recompiles and reloads open pages under them. Empty uses DEV_START. The
+# app's stop command (DEV_STOP) must stop it too. -->
+ACCEPT_START=''
+
+# <!-- TAILOR: the app's log file, and lines in it that mean the app
+# recompiled or reloaded. The lines the app logs during the acceptance tests
+# are saved with the run, and reload lines are printed, so "the app reloaded
+# during the test" shows up in the check output. Empty APP_LOG turns it off. -->
+APP_LOG=''
+RELOAD_PATTERN='Compil(ing|ed)|[Rr]eload|[Rr]estart|Fast Refresh|HMR'
+
 # TAILOR: a prefix for every test command, so tickets that run at the same
 # time in other worktrees take turns with a shared service, like one test
 # database. Empty runs the tests as they are. Example:
@@ -185,11 +200,29 @@ if [ -z "$ACCEPT_CMD" ]; then
   echo "No acceptance test command. The report must say the criteria are untested."
 else
   started=0
-  if [ -n "$DEV_HEALTH" ] && ! eval "$DEV_HEALTH" >/dev/null 2>&1; then
-    if eval "$DEV_START" >/dev/null 2>&1; then started=1; else say_fail "could not start the app with: $DEV_START"; fi
+  start=""
+  if [ -n "$ACCEPT_START" ]; then
+    # The tests run against the acceptance app, never a running dev server.
+    if [ -n "$DEV_HEALTH" ] && eval "$DEV_HEALTH" >/dev/null 2>&1; then eval "$DEV_STOP" >/dev/null 2>&1; fi
+    start="$ACCEPT_START"
+  elif [ -n "$DEV_HEALTH" ] && ! eval "$DEV_HEALTH" >/dev/null 2>&1; then
+    start="$DEV_START"
   fi
+  if [ -n "$start" ]; then
+    echo "  app started with: $start"
+    if eval "$start" >/dev/null 2>&1; then started=1; else say_fail "could not start the app with: $start"; fi
+  fi
+  log_from=0
+  [ -n "$APP_LOG" ] && [ -f "$APP_LOG" ] && log_from="$(wc -l < "$APP_LOG" | tr -d ' ')"
   acc_out="$(run_test_cmd "$ACCEPT_CMD" 2>&1)"
   echo "$acc_out" | tail -n 3 | sed 's/^/  | /'
+  if [ -n "$APP_LOG" ] && [ -f "$APP_LOG" ]; then
+    reloads="$(tail -n +"$((log_from + 1))" "$APP_LOG" | grep -E -- "$RELOAD_PATTERN" | head -10 || true)"
+    if [ -n "$reloads" ]; then
+      echo "  WARN: the app recompiled or reloaded during the acceptance tests. A test that failed here may have lost its page to it:"
+      echo "$reloads" | sed 's/^/    /'
+    fi
+  fi
   acc_ran="$(echo "$acc_out" | grep -Eo "$RAN_PATTERN" | sed -E "s/$RAN_PATTERN/\1/" | sort -u)"
   acc_failing="$(failing_in "$acc_out")"
   for t in $acc_ran; do

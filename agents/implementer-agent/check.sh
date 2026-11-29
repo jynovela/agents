@@ -290,6 +290,11 @@ check_run() {
   if echo "$1" | grep -q '^START_FAILED'; then
     say_fail "the app did not start in $2"
   fi
+  echo "  app started with: $(echo "$1" | sed -n 's/^APP_START //p' | head -1)"
+  if echo "$1" | grep -q '^APP_RELOAD '; then
+    echo "  WARN: the app recompiled or reloaded during the acceptance tests in $2. A test that failed here may have lost its page to it:"
+    echo "$1" | sed -n 's/^APP_RELOAD /    /p' | head -10
+  fi
 }
 result_of() { echo "$1" | grep -E "^ACCEPT_RESULT (PASS|FAIL) $2\$" | awk '{print $2}'; }
 
