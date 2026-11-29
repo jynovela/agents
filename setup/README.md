@@ -19,6 +19,8 @@ untested.
    read-only database query, tail the logs, trigger jobs, and the unit and
    acceptance test commands. Use a throwaway local database with seed data,
    never a shared or production one. Write logs to a file agents can tail.
+   The tail-logs command prints "no app log" and exits 0 when the file
+   doesn't exist yet.
    `examples/sample-app/base/dev/` in the agents repo shows small scripts
    for each command.
 2. **Access to tickets.** Agents take acceptance criteria from your

@@ -176,6 +176,11 @@ if [ "$cmd" = "start" ]; then
   fi
   git rev-parse --verify -q "$base" >/dev/null || die "the base branch $base doesn't exist."
 
+  # Every commit goes through the project's hooks. A fresh clone has them
+  # off, which would skip the secret scan and the guards without a word.
+  [ -x .agents/shared/hooks-check.sh ] || die ".agents/shared/hooks-check.sh is missing. Run install.sh from the agents repo."
+  hooks_out="$(.agents/shared/hooks-check.sh 2>&1)" || die "$(echo "$hooks_out" | grep '^FAIL' | sed 's/^FAIL: //' | tr '\n' ' ')"
+
   # Keep run files and reports out of git, without touching .gitignore.
   exclude="$(git rev-parse --git-path info/exclude)"
   mkdir -p "$(dirname "$exclude")"

@@ -19,6 +19,8 @@
 #                               agents:start and agents:end comments is rewritten: the
 #                               tables of what is installed.
 #   CLAUDE.md, .markdownlint-cli2.yaml   created only when the project has none
+#   .claude/settings.json       created only when the project has none, with a
+#                               SessionStart hook that runs .agents/shared/session-start.sh
 # Running it again replaces the files under .agents/ and .claude/ with this
 # repo's version. It never commits. When it finishes it runs
 # .agents/shared/doctor.sh, which lists what each agent still needs.
@@ -192,6 +194,27 @@ fi
 if [ ! -f "$target/.markdownlint-cli2.yaml" ]; then
   cp "$here/.markdownlint-cli2.yaml" "$target/.markdownlint-cli2.yaml"
   echo "Created .markdownlint-cli2.yaml."
+fi
+
+# Fresh clones start with git hooks off. This hook turns them on in every
+# Claude Code session. An existing settings file is never rewritten here.
+if [ ! -f "$target/.claude/settings.json" ]; then
+  cat > "$target/.claude/settings.json" <<'JSON'
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.agents/shared/session-start.sh" }
+        ]
+      }
+    ]
+  }
+}
+JSON
+  echo "Created .claude/settings.json with a SessionStart hook."
+elif ! grep -q 'session-start\.sh' "$target/.claude/settings.json"; then
+  echo "ADD BY HAND: .claude/settings.json has no SessionStart hook. Add the one in \"Session start\" in .agents/setup/lint.md."
 fi
 
 if [ "$update" -eq 1 ]; then
