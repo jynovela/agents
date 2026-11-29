@@ -33,9 +33,14 @@ DEV_HEALTH='dev/health.sh'
 
 # <!-- TAILOR: extended regexes for the test runner's output. RAN_PATTERN's
 # first group is the name of a test that ran; FAIL_PATTERN's second group is
-# a failing test's name. -->
+# a failing test's name. The UNIT_ values are for the unit test output:
+# UNIT_FAIL_PATTERN works like FAIL_PATTERN (empty means the same as
+# FAIL_PATTERN), and UNIT_SUMMARY matches the runner's summary line. A
+# profile in .agents/setup/profiles/ sets them all for one runner. -->
 RAN_PATTERN='^(test[A-Za-z0-9_]*) \('
 FAIL_PATTERN='^(FAIL|ERROR): ([A-Za-z0-9_]+)'
+UNIT_FAIL_PATTERN=''
+UNIT_SUMMARY='^(OK|FAILED|NO TESTS RAN).*'
 
 # <!-- TAILOR: the lint command for a list of files, and which files it lints.
 # Leave LINT_CMD empty if the project has no linter. -->
@@ -52,6 +57,7 @@ SECURITY_PATTERN='subprocess|os\.system|shell=|eval\(|exec\(|pickle|yaml\.load|e
 # Project settings. A value set in .agents/local/implementer-agent.sh replaces the one
 # in this script. install.sh never changes that file.
 if [ -f .agents/local/implementer-agent.sh ]; then . .agents/local/implementer-agent.sh; fi
+[ -n "$UNIT_FAIL_PATTERN" ] || UNIT_FAIL_PATTERN="$FAIL_PATTERN"
 
 # Where logs go, and files that are never part of the code change.
 LOG_DIR='logs/implementer'
@@ -140,8 +146,8 @@ run_all() {
       echo "ACCEPT_RESULT PASS $t"
     fi
   done
-  echo "UNIT_SUMMARY $(echo "$unit_out" | grep -E '^(OK|FAILED)' | tail -1)"
-  unit_failing="$(echo "$unit_out" | grep -Eo "$FAIL_PATTERN" | sed -E "s/$FAIL_PATTERN/\2/" | sort -u)"
+  echo "UNIT_SUMMARY $(echo "$unit_out" | grep -Eo -- "$UNIT_SUMMARY" | tail -1)"
+  unit_failing="$(echo "$unit_out" | grep -Eo "$UNIT_FAIL_PATTERN" | sed -E "s/$UNIT_FAIL_PATTERN/\2/" | sort -u)"
   for t in $unit_failing; do echo "UNIT_FAIL $t"; done
   echo "RUN_DONE"
 }

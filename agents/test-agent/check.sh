@@ -16,7 +16,7 @@ set -uo pipefail
 . "$(dirname "$0")/../../shared/lib.sh"
 
 # TAILOR: files the Test-Agent may change (extended regex on repo-relative paths).
-ALLOWED='^agent-report\.md$|^(.*/)?(tests?|__tests__|e2e|spec|acceptance)/.*$|^(.*/)?test_[^/]*\.py$|^(.*/)?[^/]*_test\.(py|go)$|^(.*/)?[^/]*\.(test|spec)\.[jt]sx?$'
+ALLOWED='^agent-report\.md$|^(.*/)?(tests?|__tests__|e2e|spec|acceptance)/.*$|^(.*/)?test_[^/]*\.py$|^(.*/)?[^/]*_test\.(py|go)$|^(.*/)?[^/]*\.(test|spec)\.[cm]?[jt]sx?$'
 
 # TAILOR: acceptance test files (extended regex). Mocks aren't allowed in them.
 ACCEPT_PATH='^(.*/)?(acceptance|e2e)/.*$'
@@ -31,13 +31,23 @@ DEV_HEALTH='dev/health.sh'
 
 # TAILOR: extended regexes for the test runner's output. FAIL_PATTERN's second
 # group is a failing test's name; RAN_PATTERN's first group is the name of any
-# test that ran (needs verbose output).
+# test that ran (needs verbose output). UNIT_FAIL_PATTERN works like
+# FAIL_PATTERN for the unit tests; empty means the same as FAIL_PATTERN. A
+# profile in .agents/setup/profiles/ sets them all for one runner.
 FAIL_PATTERN='^(FAIL|ERROR): ([A-Za-z0-9_]+)'
 RAN_PATTERN='^(test[A-Za-z0-9_]*) \('
+UNIT_FAIL_PATTERN=''
+
+# TAILOR: a command that prepares the temporary checkout of $BASE before the
+# unit tests run there. It runs inside that checkout, and $REPO_DIR is this
+# checkout. The default copies node_modules as hard links when there is one.
+# Set it to '' when nothing is needed.
+PREPARE_CMD='if [ -d "$REPO_DIR/node_modules" ]; then cp -al "$REPO_DIR/node_modules" . 2>/dev/null || { rm -rf node_modules; cp -a "$REPO_DIR/node_modules" .; }; fi'
 
 # Project settings. A value set in .agents/local/test-agent.sh replaces the one
 # in this script. install.sh never changes that file.
 if [ -f .agents/local/test-agent.sh ]; then . .agents/local/test-agent.sh; fi
+[ -n "$UNIT_FAIL_PATTERN" ] || UNIT_FAIL_PATTERN="$FAIL_PATTERN"
 
 BASE="${BASE:-main}"
 
@@ -47,6 +57,7 @@ TRIVIAL_PATTERN='assertTrue\((True|1)\)|assert (True|1)( |#|$)|expect\(true\)\.t
 MOCK_PATTERN='mock\.patch|patch\(|patch\.object|MagicMock|Mock\(|monkeypatch|jest\.mock|vi\.mock|jest\.spyOn|vi\.spyOn|sinon\.'
 
 failing_in() { echo "$1" | grep -Eo "$FAIL_PATTERN" | sed -E "s/$FAIL_PATTERN/\2/" | sort -u; }
+unit_failing_in() { echo "$1" | grep -Eo "$UNIT_FAIL_PATTERN" | sed -E "s/$UNIT_FAIL_PATTERN/\2/" | sort -u; }
 
 check_scope "$ALLOWED"
 
@@ -105,7 +116,7 @@ echo "== Unit tests: $UNIT_CMD"
 unit_out="$(eval "$UNIT_CMD" 2>&1)"
 unit_status=$?
 echo "$unit_out" | tail -n 3 | sed 's/^/  | /'
-unit_failing="$(failing_in "$unit_out")"
+unit_failing="$(unit_failing_in "$unit_out")"
 if [ "$unit_status" -ne 0 ] && [ -z "$unit_failing" ]; then
   say_fail "unit tests failed but no failing test names were found; read the output above"
 fi
@@ -116,8 +127,13 @@ echo "== Regressions against $BASE"
 regressions=""
 if [ -n "$unit_failing" ] && git rev-parse --verify -q "$BASE" >/dev/null; then
   wt="$(mktemp -d)"
+  repo_dir="$(pwd)"
   if git worktree add -q --detach "$wt" "$BASE" >/dev/null 2>&1; then
-    base_failing="$(failing_in "$(cd "$wt" && eval "$UNIT_CMD" 2>&1)")"
+    if [ -n "$PREPARE_CMD" ]; then
+      out="$(cd "$wt" && export REPO_DIR="$repo_dir" && eval "$PREPARE_CMD" 2>&1)" \
+        || say_fail "PREPARE_CMD failed in the temporary checkout. Its last line: $(echo "$out" | tail -1)"
+    fi
+    base_failing="$(unit_failing_in "$(cd "$wt" && eval "$UNIT_CMD" 2>&1)")"
     for t in $unit_failing; do
       echo "$base_failing" | grep -qx "$t" && continue
       grep -rqw "$t" "$wt" 2>/dev/null || continue

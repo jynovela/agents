@@ -39,12 +39,14 @@ Never change, create, or delete these. `implementer-agent.sh` fails the run
 if you do:
 
 - Tests: `tests/`, `acceptance/`, `e2e/`, `spec/`, and any `test_*.py`,
-  `*_test.py`, or `*.test.js` file. Adding a new test counts too.
+  `*_test.py`, `*.test.js`, `*.test.ts`, `*.spec.js`, or `*.spec.ts` file.
+  Adding a new test counts too.
 - The API spec: `openapi.yaml`, `.api/`, `.spectral.yaml`.
 - CI, hooks, and build scripts: `.github/`, `.githooks/`, `dev/`,
   `scripts/`, `setup/`, `Makefile`, `Dockerfile`.
-- Seed data, lint config, and dependency files: `seed.sql`, `ruff.toml`,
-  `pyproject.toml`, `requirements*.txt`, `package.json`, and the like.
+- Seed data, lint and test runner config, and dependency files:
+  `seed.sql`, `ruff.toml`, `playwright.config.ts`, `pyproject.toml`,
+  `requirements*.txt`, `package.json`, and the like.
 - Agent files: `.agents/`, `.claude/`, `AGENTS.md`, `CLAUDE.md`.
 - Docs: any `.md` file except your `agent-report.md`, and `docs/`.
 - `.env` files.

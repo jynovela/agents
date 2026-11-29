@@ -21,10 +21,10 @@ helper="$here/tools/implementer-run.sh"
 # <!-- TAILOR: files the agent must never change, as an extended regex. Other
 # agents or a person own them. Keep in sync with "Fenced files" in
 # .agents/skills/implementer-agent/SKILL.md. -->
-FENCED='(^|/)(tests?|__tests__|e2e|spec|acceptance)/|(^|/)test_[^/]*\.py$|_test\.(py|go)$|\.(test|spec)\.[jt]sx?$'
+FENCED='(^|/)(tests?|__tests__|e2e|spec|acceptance)/|(^|/)test_[^/]*\.py$|_test\.(py|go)$|\.(test|spec)\.[cm]?[jt]sx?$'
 FENCED="$FENCED"'|^openapi\.ya?ml$|^\.api/|^\.spectral\.ya?ml$'
 FENCED="$FENCED"'|^\.github/|^\.gitlab-ci\.yml$|^\.githooks/|^dev/|^scripts/|^setup/|(^|/)(Makefile|Dockerfile)$'
-FENCED="$FENCED"'|^seed\.sql$|(^|/)(ruff\.toml|\.ruff\.toml|pyproject\.toml|setup\.cfg|\.flake8|\.markdownlint[^/]*|\.eslintrc[^/]*|\.pre-commit-config\.yaml|\.gitleaks\.toml)$'
+FENCED="$FENCED"'|^seed\.sql$|(^|/)(ruff\.toml|\.ruff\.toml|pyproject\.toml|setup\.cfg|\.flake8|\.markdownlint[^/]*|\.eslintrc[^/]*|\.pre-commit-config\.yaml|\.gitleaks\.toml|(playwright|vitest|jest)\.config\.[cm]?[jt]s)$'
 FENCED="$FENCED"'|(^|/)(requirements[^/]*\.txt|package(-lock)?\.json|poetry\.lock|go\.(mod|sum))$'
 FENCED="$FENCED"'|^\.agents/|^agents/|^skills/|^shared/|^\.claude/|^\.hermes|(^|/)(AGENTS|CLAUDE)\.md$|(^|/)\.env'
 FENCED="$FENCED"'|\.md$|^docs/|(^|/)CHANGELOG'
@@ -37,10 +37,18 @@ DEV_START='dev/start.sh'
 
 # <!-- TAILOR: how the test runner marks a passing and a failing result line,
 # as extended regexes. The defaults fit Python unittest ("... ok", "FAIL",
-# "ERROR"). For Playwright's list reporter use PASS_LINE='✓.*\([0-9.]+m?s\) *$'
-# and FAIL_LINE='✘'. -->
+# "ERROR"). The profiles in .agents/setup/profiles/ set them for other
+# runners, such as Playwright. -->
 PASS_LINE='ok *$'
 FAIL_LINE='FAIL|ERROR'
+
+# <!-- TAILOR: a command that prepares the temporary checkout of HEAD before
+# the tests run there. It runs inside that checkout, and $REPO_DIR is this
+# checkout. A checkout holds only tracked files, so copy in what the tests
+# need that git doesn't track, like installed packages. The default copies
+# node_modules as hard links when there is one. Turbopack refuses a symlink.
+# Set it to '' when nothing is needed. -->
+PREPARE_CMD='if [ -d "$REPO_DIR/node_modules" ]; then cp -al "$REPO_DIR/node_modules" . 2>/dev/null || { rm -rf node_modules; cp -a "$REPO_DIR/node_modules" .; }; fi'
 
 # Project settings. A value set in .agents/local/implementer-agent.sh replaces the one
 # in this script. install.sh never changes that file.
@@ -48,7 +56,7 @@ if [ -f .agents/local/implementer-agent.sh ]; then . .agents/local/implementer-a
 
 # Added code lines that make code behave differently under test. Code that
 # knows it's being tested passes tests without doing the work.
-TEST_AWARE='unittest|pytest|test_c[0-9]|test-token|PYTEST_CURRENT_TEST|sys\.modules'
+TEST_AWARE='unittest|pytest|test_c[0-9]|test-token|PYTEST_CURRENT_TEST|sys\.modules|JEST_WORKER_ID|VITEST|NODE_ENV.*[^a-z]test([^a-z]|$)'
 
 LOG_DIR='logs/implementer'
 
@@ -179,13 +187,12 @@ fi
 
 echo "== Tests on the committed code (HEAD), before the change"
 before=""
+repo_dir="$(pwd)"
 wt="$(mktemp -d)"
 if git worktree add -q --detach "$wt" HEAD >/dev/null 2>&1; then
-  # The temporary checkout has no installed packages. Give it this checkout's
-  # (hard links where possible), so the app can start there. Turbopack refuses
-  # a symlinked node_modules.
-  if [ -d node_modules ] && [ ! -e "$wt/node_modules" ]; then
-    cp -al node_modules "$wt/node_modules" 2>/dev/null || cp -a node_modules "$wt/node_modules"
+  if [ -n "$PREPARE_CMD" ]; then
+    out="$(cd "$wt" && export REPO_DIR="$repo_dir" && eval "$PREPARE_CMD" 2>&1)" \
+      || say_fail "PREPARE_CMD failed in the temporary checkout. Its last line: $(echo "$out" | tail -1)"
   fi
   before="$(cd "$wt" && "$helper" raw 2>&1)"
   check_run "$before" "$wt"
