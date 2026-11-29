@@ -137,8 +137,9 @@ Agents never do any of this. They report the file and line and stop. They
 never copy, move, or print the value, even to "fix" it.
 
 If it's a false positive, a person decides how to allow it: a fixture path in
-`.gitleaks.toml`, or a `# gitleaks:allow` comment on the line. Commit it with
-`--no-verify`, since the lint guard blocks both for agents.
+`.gitleaks.toml`, or a `# gitleaks:allow` comment on the line. The lint
+guard blocks both for agents, so commit it with an approval file (see
+"Approving guarded changes" in `.agents/setup/lint.md`).
 
 ## What this doesn't catch
 

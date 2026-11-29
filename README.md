@@ -134,8 +134,9 @@ do it by hand:
 
 3. Run `.agents/shared/doctor.sh` again until the agents you want say
    `READY`.
-4. Commit the setup yourself with `git commit --no-verify`. The lint guard
-   blocks changes to hooks and config, so agents can't loosen them later.
+4. Commit the setup with an approval file. The lint guard blocks changes to
+   hooks and config, so agents can't loosen them later. See "Approving
+   guarded changes" in `.agents/setup/lint.md`.
 5. In a monorepo, add a short `AGENTS.md` in a package folder for rules that
    apply only there. Hermes and Codex merge nested files from the repo root
    down to the working folder.

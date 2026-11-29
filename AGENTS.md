@@ -11,6 +11,7 @@ Stack: Markdown only.
 
 <!-- TAILOR: Replace with the project's real commands. Agents run these to check their work. For code lint, e.g. "Lint code: `ruff check . && ruff format --check .`" and "Fix lint: `ruff check --fix . && ruff format .`". Write "None" for anything the project doesn't have. See .agents/setup/lint.md, and .agents/setup/build.md for Build and Deploy. -->
 
+- Install dependencies: None
 - Lint docs: `npx markdownlint-cli2 "**/*.md"`
 - Lint code: None
 - Fix lint: None
@@ -84,7 +85,9 @@ Every agent follows these rules, in every role, before any role-specific rule.
    you notice instead of fixing them.
 5. **Fix lint; never silence it.** Don't add suppression comments (like
    `# noqa`, `# type: ignore`, or `eslint-disable`), change lint config, or
-   skip hooks with `--no-verify`. If a rule looks wrong, stop and ask. If you
+   skip hooks with `--no-verify`. A change to a guarded file needs the
+   person's yes and an approval file (see "Approving guarded changes" in
+   `.agents/setup/lint.md`). If a rule looks wrong, stop and ask. If you
    changed code, run "Lint code" and "Lint guard" before you finish, when
    **Commands** lists them, and fix what they report in the files you
    changed.
