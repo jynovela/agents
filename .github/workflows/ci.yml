@@ -35,5 +35,7 @@ jobs:
         run: tests/guard.sh
       - name: Tests stay on their own ticket's files
         run: tests/own-tests.sh
+      - name: Checks match paths literally
+        run: tests/paths.sh
       - name: Sample app builds
         run: examples/sample-app/setup.sh "$RUNNER_TEMP/itemctl-test"

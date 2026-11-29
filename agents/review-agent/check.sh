@@ -159,10 +159,10 @@ while IFS= read -r item; do
   elif [ "$ref" = none ] && echo "$item" | grep -Eqi 'flag|option|env|variable|header|network|dependenc|removed|renamed'; then
     say_fail "scope item is a kind that is always noticed, so it needs a finding, not \"-> none\": ${item:0:60}"
   elif [ "$ref" != none ]; then
-    sev="$(printf '%s\n' "$finds" | grep -E "^ *- *$ref *\|" | head -1 | awk -F'|' '{gsub(/^ +| +$/, "", $2); print $2}')"
+    sev="$(printf '%s\n' "$finds" | grep -E "^ *- *$(rx_escape "$ref") *\|" | head -1 | awk -F'|' '{gsub(/^ +| +$/, "", $2); print $2}')"
     if [ -z "$sev" ]; then
       say_fail "scope item points to $ref, but there is no finding $ref"
-    elif [ "$sev" != Blocker ] || ! printf '%s\n' "$finds" | grep -E "^ *- *$ref *\|" | grep -q 'rule: *scope'; then
+    elif [ "$sev" != Blocker ] || ! printf '%s\n' "$finds" | grep -E "^ *- *$(rx_escape "$ref") *\|" | grep -q 'rule: *scope'; then
       say_fail "scope item points to $ref, which must be a Blocker with rule: scope"
     else
       echo "  OK  $ref: ${item:0:50}"
@@ -173,21 +173,22 @@ echo "$scope_n scope item(s)."
 echo "== Risky lines are accounted for"
 risky="$("$(dirname "$0")/tools/review-diff.sh" "$BASE" 2>/dev/null | sed -n '/^== Risky lines/,$p' | grep -E '^[^:= ]+:[0-9]+: ' | cut -d: -f1,2 || true)"
 risky_sec="$(section 'Risky lines:')"
-for loc in $risky; do
-  entry="$(printf '%s\n' "$risky_sec" | grep -E "^ *- *$loc[^0-9]" | head -1)"
+while IFS= read -r loc; do
+  [ -n "$loc" ] || continue
+  entry="$(printf '%s\n' "$risky_sec" | grep -E "^ *- *$(rx_escape "$loc")[^0-9]" | head -1)"
   if [ -z "$entry" ]; then
     say_fail "risky line $loc isn't under \"Risky lines:\"; write \"serves C<n>\", \"-> F<n>\", or \"security flag\""
   elif ! echo "$entry" | grep -Eq 'serves C[0-9]|-> *F[0-9]|security flag'; then
     say_fail "risky line $loc needs \"serves C<n>\", \"-> F<n>\", or \"security flag\""
   else
     ref="$(echo "$entry" | sed -nE 's/.*-> *(F[0-9]+).*/\1/p')"
-    if [ -n "$ref" ] && ! printf '%s\n' "$finds" | grep -Eq "^ *- *$ref *\|"; then
+    if [ -n "$ref" ] && ! printf '%s\n' "$finds" | grep -Eq "^ *- *$(rx_escape "$ref") *\|"; then
       say_fail "risky line $loc points to $ref, but there is no finding $ref"
     else
       echo "  OK  $loc"
     fi
   fi
-done
+done <<< "$risky"
 [ -n "$risky" ] || echo "None."
 
 echo "== Secret-like values in the diff are under \"Security flags:\""
@@ -197,14 +198,15 @@ secret_locs="$(git --no-pager diff -U0 --no-color "$BASE...HEAD" 2>/dev/null | a
   t="${l#*:}"; t="${t#*:}"
   secret_like "$t" && echo "${l%%:*}:$(echo "$l" | cut -d: -f2)"
 done)"
-for loc in $secret_locs; do
+while IFS= read -r loc; do
+  [ -n "$loc" ] || continue
   f="${loc%:*}"; n="${loc##*:}"
-  if printf '%s\n' "$flags_sec" | grep -Eq -- "$f(:| line |, line | lines? )$n([^0-9]|$)"; then
+  if printf '%s\n' "$flags_sec" | grep -Eq -- "$(rx_escape "$f")(:| line |, line | lines? )$(rx_escape "$n")([^0-9]|$)"; then
     echo "  OK  $loc"
   else
     say_fail "$loc has a secret-like value in the diff but isn't under \"Security flags:\" (write \"$f line $n\")"
   fi
-done
+done <<< "$secret_locs"
 [ -n "$secret_locs" ] || echo "None."
 
 echo "== Every changed file is under \"Changes:\""
