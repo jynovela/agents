@@ -442,6 +442,8 @@ Unit tests:
 - after: $unit
 Failing tests (not fixed):
 - None
+Test defects:
+- None
 Needs approval:
 - None
 Handoffs:
