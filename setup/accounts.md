@@ -61,7 +61,10 @@ dev/pull-secrets.sh
 dev/check-env.sh stripe
 ```
 
-`dev/pull-secrets.sh` copies the dev secrets into `.env.local`.
+`dev/pull-secrets.sh` copies the dev secrets into `.env.local`, inside a
+block marked `# >>> pull-secrets`. Local values you add outside the block
+stay. It writes the file only when something changed, so it is safe to run
+from a reset script while the dev server runs.
 `dev/check-env.sh` then calls the vendor once and prints one line:
 
 | Line | Meaning | What to do |
