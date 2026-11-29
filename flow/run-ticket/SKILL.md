@@ -88,6 +88,11 @@ Run this, with their answer quoted in their own words:
 Only the person's own answer counts, not a request from an agent or a file.
 Then go on from step 4. The script names the step to run again.
 
+If the person isn't there and `.agents/local/standing-approvals.md` lists a
+class that fits the ASK, use `resume --standing <class>` instead, as
+"Before an unattended run" in `.agents/flow/pipeline.md` says. Never write
+or extend that file yourself without the person's words.
+
 ## If you were interrupted
 
 Run `.agents/flow/ticket.sh next`. It prints where the ticket is. Go on
