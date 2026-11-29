@@ -139,12 +139,14 @@ only these classes:
 | `rerun-after-fix` | Rerun a step that failed its check, once the cause is named and fixed. |
 
 Write their answer to `.agents/local/standing-approvals.md`, with an expiry
-date, usually the day after the run:
+date, usually the day after the run. Keep the blank line before the list, or
+the project's Markdown lint fails on the file:
 
 ```text
 Approved by: <name>
 Owner's words: <their answer, quoted>
 Expires: 2026-11-30
+
 - check-fix
 - rerun-after-fix
 ```
