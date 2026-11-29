@@ -91,7 +91,11 @@ git config core.hooksPath .githooks
 ```
 
 Set `LINT`, `FORMAT_CHECK`, and `PATTERN` at the top of the hook if you
-don't use Ruff. Each clone runs the `git config` line once.
+don't use Ruff.
+
+Git doesn't copy the `git config` line into a new clone. Every fresh clone,
+such as a cloud session, a CI runner, or a new worktree, starts with hooks
+off. See "Session start" below for how each clone turns them back on.
 
 Commit the hook yourself, with `git commit --no-verify`. The guard blocks
 changes to `.githooks/`, `.agents/shared/`, and each `check.sh`, so without the flag the hook
@@ -99,6 +103,37 @@ blocks its own first commit.
 
 Only a person approves a suppression comment or a lint config change. When
 you approve one, commit it with `--no-verify`. Agents never use that flag.
+
+## Session start
+
+`.agents/shared/session-start.sh` turns the hooks on in the clone it runs
+in, installs a pinned gitleaks when it's missing, and fails when either is
+still missing. Run it at the start of every session:
+
+- **Claude Code** runs it by itself. `install.sh` creates
+  `.claude/settings.json` with this hook when the project has none. When
+  the project already has one, add the `SessionStart` entry by hand:
+
+  ```json
+  {
+    "hooks": {
+      "SessionStart": [
+        {
+          "hooks": [
+            { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.agents/shared/session-start.sh" }
+          ]
+        }
+      ]
+    }
+  }
+  ```
+
+- **Hermes and people** run `.agents/shared/session-start.sh` once in each
+  new clone.
+
+Three checks catch a clone with hooks off: `.agents/shared/doctor.sh` fails,
+`.agents/flow/ticket.sh start` refuses to start a ticket, and
+`.agents/shared/hooks-check.sh` prints what to fix.
 
 ## 5. Add the Claude Code hook
 

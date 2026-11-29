@@ -56,6 +56,14 @@ fi
 [ -f .agents/shared/lib.sh ] || say_fail ".agents/shared/lib.sh is missing."
 command -v git >/dev/null 2>&1 || say_fail "git is not installed. Every check script uses it."
 
+# A fresh clone has git hooks off, so the guardrails in them don't run.
+if [ -x .agents/shared/hooks-check.sh ]; then
+  hooks="$(.agents/shared/hooks-check.sh 2>&1)" || { echo "$hooks" | grep '^FAIL'; fail=1; }
+fi
+if [ -d .claude ] && ! grep -qs 'session-start\.sh' .claude/settings.json; then
+  echo "WARN: .claude/settings.json has no SessionStart hook for .agents/shared/session-start.sh, so Claude Code sessions start with git hooks off. See \"Session start\" in .agents/setup/lint.md."
+fi
+
 for settings in .agents/local/*.sh; do
   [ -f "$settings" ] || continue
   if bash -n "$settings" 2>/dev/null; then

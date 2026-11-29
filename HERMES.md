@@ -27,6 +27,10 @@ start it in.
   The new profiles copy its model, provider, and keys.
 - This repo is cloned. The steps below assume `~/agents`.
 - The agents are installed in your project. See the README.
+- In each new clone of the project, run `.agents/shared/session-start.sh`
+  once. It turns the git hooks on and installs gitleaks. Hermes has no
+  session hook to do it for you, and `.agents/flow/ticket.sh start` refuses
+  to run until it's done.
 
 ## Set up the profiles
 

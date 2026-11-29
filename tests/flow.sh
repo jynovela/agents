@@ -18,6 +18,8 @@ new_project() {
   mkdir -p "$p/.agents/flow"
   git -C "$p" init -q -b main
   cp "$root/flow/ticket.sh" "$p/.agents/flow/"
+  mkdir -p "$p/.agents/shared"
+  cp "$root/shared/hooks-check.sh" "$p/.agents/shared/"
   for a in api-agent test-agent implementer-agent lint-agent docs-agent review-agent security-agent; do
     mkdir -p "$p/.agents/skills/$a"
     echo "# $a" > "$p/.agents/skills/$a/SKILL.md"
