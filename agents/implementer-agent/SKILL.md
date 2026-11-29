@@ -202,6 +202,10 @@ Do every step, in order. Each step fills a part of the report.
    fails, read its error in the log and fix the code. Stop after 3 fix
    attempts for the same test. Under "Failing tests (not fixed):", write
    `- <test>: <likely cause, with file:line>` for each one you gave up on.
+   When a test fails in the check but passes in your own runs, the cause is
+   something the check does differently. Quote the check's FAIL line and
+   any `WARN: the app recompiled or reloaded` line. "Passes when I run it"
+   is not a cause.
    A test is a **test defect** only when it checks something its criterion
    doesn't say, and you can quote the criterion's words that show it. For
    example, the criterion says the output is JSON with an `"audit_log"` key,
