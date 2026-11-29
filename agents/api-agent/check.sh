@@ -28,9 +28,8 @@ SPECS="${API_SPECS:-openapi.yaml}"
 # in this script. install.sh never changes that file.
 if [ -f .agents/local/api-agent.sh ]; then . .agents/local/api-agent.sh; fi
 
-esc() { printf '%s' "$1" | sed 's/[.[\*^$/]/\\&/g'; }
-allowed="^$(esc "$(basename "$report")")\$"
-for s in $SPECS; do allowed="$allowed|^$(esc "$s")\$"; done
+allowed="^$(rx_escape "$(basename "$report")")\$"
+for s in $SPECS; do allowed="$allowed|^$(rx_escape "$s")\$"; done
 
 # API-Agent may change only the spec files and its report.
 check_scope "$allowed"
@@ -83,7 +82,7 @@ while IFS= read -r line; do
   aids="$aids $id"
   echo "$line" | grep -Eq '\| *rule: *(breaking|contract) *\|' || say_fail "$id: second field must be \"rule: breaking\" or \"rule: contract\""
   for k in 'change:' 'breaking because:' 'proposed spec edit:' 'approve with:'; do
-    echo "$line" | grep -q "$k" || say_fail "$id: missing \"$k\""
+    echo "$line" | grep -qF -- "$k" || say_fail "$id: missing \"$k\""
   done
   appr="$(echo "$line" | sed -nE 's/.*approve with: *`([^`]*)`.*/\1/p')"
   if [ -n "$appr" ] && [ "$appr" != "n/a" ]; then
@@ -113,7 +112,7 @@ while IFS= read -r loc; do
     say_fail "interface line $loc is missing under \"Interface lines:\""
     continue
   fi
-  outcome="$(printf '%s\n' "$entry" | sed -E "s/^ *- *$(esc "$loc"): *//")"
+  outcome="$(printf '%s\n' "$entry" | sed -E "s/^ *- *$(rx_escape "$loc"): *//")"
   case "$outcome" in
     "already in spec"*|"no spec: additive"*) ;;
     "spec updated"*) updated=$((updated + 1)) ;;
@@ -138,12 +137,12 @@ else
   [ -n "$cids" ] || say_fail "$ticket has no criteria written as \"- C<n>:\""
   while IFS= read -r cid; do
     [ -n "$cid" ] || continue
-    entry="$(printf '%s\n' "$crit_sec" | grep -E -- "^ *- *$cid:" | head -1)"
+    entry="$(printf '%s\n' "$crit_sec" | grep -E -- "^ *- *$(rx_escape "$cid"):" | head -1)"
     if [ -z "$entry" ]; then
       say_fail "criterion $cid is missing under \"Criteria:\""
       continue
     fi
-    outcome="$(printf '%s\n' "$entry" | sed -E "s/^ *- *$cid: *//")"
+    outcome="$(printf '%s\n' "$entry" | sed -E "s/^ *- *$(rx_escape "$cid"): *//")"
     case "$outcome" in
       "-> spec"*) updated=$((updated + 1)) ;;
       "already in spec:"*|"no interface change:"*|"no spec:"*)

@@ -69,10 +69,10 @@ run_guard() {
   shift
   out="$("$@" 2>&1)"
   last="$(echo "$out" | tail -1)"
-  fails="$(echo "$out" | grep '^FAIL: ' | sed 's/^FAIL: //' | grep -v "^$report[: ]" || true)"
+  fails="$(echo "$out" | grep '^FAIL: ' | sed 's/^FAIL: //' | grep -Ev "^$(rx_escape "$report")[: ]" || true)"
   if [ -n "$fails" ]; then
     while IFS= read -r l; do say_fail "$l"; done <<< "$fails"
-  elif echo "$last" | grep -q "^$name checks: "; then
+  elif echo "$last" | grep -Eq "^$(rx_escape "$name") checks: "; then
     echo "Passed."
   else
     say_fail "$name didn't finish. Its last line: $last"

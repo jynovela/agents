@@ -107,7 +107,7 @@ while IFS= read -r line; do
     fi
   fi
   for k in 'path:' 'impact:' 'fix:'; do
-    echo "$line" | grep -q "$k" || say_fail "$id: missing \"$k\""
+    echo "$line" | grep -qF -- "$k" || say_fail "$id: missing \"$k\""
   done
   echo "$line" | grep -Eq 'path:[^|]*->' || say_fail "$id: \"path:\" must read <who> -> <input> -> <line it reaches>"
   check_loc_quote "$id" "$(field "$line" 4)" "$line"
@@ -163,8 +163,6 @@ else
 fi
 
 echo "== Risky lines are accounted for"
-# Paths such as src/app/api/[...path]/route.ts hold regex characters; match them literally.
-rx_escape() { printf '%s' "$1" | sed 's/[][\\.*^$+?(){}|/]/\\&/g'; }
 risky="$(printf '%s\n' "$diff_out" | sed -n '/^== Risky lines/,$p' | grep -E '^[^ =]+:[0-9]+ \[' || true)"
 while IFS= read -r r; do
   [ -n "$r" ] || continue
@@ -195,7 +193,7 @@ while IFS= read -r r; do
   fi
   if echo "$r" | grep -q 'secret-scan:'; then
     case "$ref" in
-      F*) echo "$finds" | grep -E "^ *- *$ref *\|" | grep -q 'rule: *hardcoded-secret' \
+      F*) echo "$finds" | grep -E "^ *- *$(rx_escape "$ref") *\|" | grep -q 'rule: *hardcoded-secret' \
             || say_fail "risky line $loc is a secret-scan hit, so $ref must have rule: hardcoded-secret" ;;
       *) say_fail "risky line $loc is a secret-scan hit; it must point to a hardcoded-secret finding" ;;
     esac
@@ -212,7 +210,7 @@ while IFS= read -r line; do
   floc="$(field "$line" 4)"
   [ -n "$fid" ] && [ -n "$floc" ] || continue
   entry="$(printf '%s\n' "$risky_sec" | grep -E "^ *- *$(rx_escape "$floc")[^0-9]" | head -1)"
-  if [ -n "$entry" ] && ! echo "$entry" | grep -Eq -- "-> *$fid([^0-9]|$)"; then
+  if [ -n "$entry" ] && ! echo "$entry" | grep -Eq -- "-> *$(rx_escape "$fid")([^0-9]|$)"; then
     say_fail "$fid is at $floc, but that risky line doesn't point to $fid"
   fi
 done <<< "$finds"

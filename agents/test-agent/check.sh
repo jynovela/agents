@@ -101,7 +101,7 @@ for f in $tests_changed; do
   [ -f "$f" ] || continue
   removed="$(git diff -U0 HEAD -- "$f" | grep -c '^-[^-]' || true)"
   fix_here=""
-  for t in ${FIX_TESTS:-}; do grep -qw -- "$t" "$f" && fix_here="$t"; done
+  for t in ${FIX_TESTS:-}; do grep -Fqw -- "$t" "$f" && fix_here="$t"; done
   if [ "$removed" -gt 0 ] && [ -n "$fix_here" ]; then
     echo "  $f: $removed line(s) changed to fix $fix_here (Review-Agent checks the fix)"
   elif [ "$removed" -gt 0 ]; then
@@ -159,8 +159,8 @@ if [ -n "$unit_failing" ] && git rev-parse --verify -q "$BASE" >/dev/null; then
     fi
     base_failing="$(unit_failing_in "$(cd "$wt" && run_test_cmd "$UNIT_CMD" 2>&1)")"
     for t in $unit_failing; do
-      echo "$base_failing" | grep -qx "$t" && continue
-      grep -rqw "$t" "$wt" 2>/dev/null || continue
+      echo "$base_failing" | grep -Fqx -- "$t" && continue
+      grep -rFqw -- "$t" "$wt" 2>/dev/null || continue
       regressions="$regressions $t"
     done
     git worktree remove --force "$wt" >/dev/null 2>&1
@@ -193,7 +193,7 @@ else
   acc_ran="$(echo "$acc_out" | grep -Eo "$RAN_PATTERN" | sed -E "s/$RAN_PATTERN/\1/" | sort -u)"
   acc_failing="$(failing_in "$acc_out")"
   for t in $acc_ran; do
-    if echo "$acc_failing" | grep -qx "$t"; then echo "  FAIL  $t"; else echo "  PASS  $t"; fi
+    if echo "$acc_failing" | grep -Fqx -- "$t"; then echo "  FAIL  $t"; else echo "  PASS  $t"; fi
   done
   [ "$started" -eq 1 ] && eval "$DEV_STOP" >/dev/null 2>&1
 fi
@@ -216,12 +216,12 @@ if [ "${1:-}" != "" ]; then
         say_fail "criterion line lacks \"test: <name>\" or \"result: PASS|FAIL\": ${line:0:60}"
         continue
       fi
-      if ! echo "$acc_ran" | grep -qx "$t"; then
+      if ! echo "$acc_ran" | grep -Fqx -- "$t"; then
         say_fail "report cites $t, but no acceptance test with that name ran"
         continue
       fi
       actual=PASS
-      echo "$acc_failing" | grep -qx "$t" && actual=FAIL
+      echo "$acc_failing" | grep -Fqx -- "$t" && actual=FAIL
       if [ "$r" != "$actual" ]; then
         say_fail "report says $t is $r, but it is $actual"
       elif [ "$mode" = "Write" ] && [ -z "${FIX_TESTS:-}" ] && [ "$r" = "PASS" ] && ! echo "$line" | grep -qi "already met"; then
@@ -231,18 +231,18 @@ if [ "${1:-}" != "" ]; then
       fi
     done <<< "$claims"
     for t in $acc_ran; do
-      echo "$claims" | grep -qw "$t" || say_fail "acceptance test $t ran but isn't under \"Criteria:\""
+      echo "$claims" | grep -Fqw -- "$t" || say_fail "acceptance test $t ran but isn't under \"Criteria:\""
     done
 
     for t in $unit_failing $acc_failing; do
-      grep -qw "$t" "$report" || say_fail "failing test $t is not named in the report"
+      grep -Fqw -- "$t" "$report" || say_fail "failing test $t is not named in the report"
     done
     for t in ${FIX_TESTS:-}; do
-      grep -Eq "^Test fix: C[0-9]+ *\| *test: *$t *\| *(changed|not changed)( |\||$)" "$report" \
+      grep -Eq "^Test fix: C[0-9]+ *\| *test: *$(rx_escape "$t") *\| *(changed|not changed)( |\||$)" "$report" \
         || say_fail "no \"Test fix: C<n> | test: $t | changed | ...\" or \"... | not changed | why: ...\" line"
     done
     for t in $regressions; do
-      grep -w "$t" "$report" | grep -qi "regression" || say_fail "regression $t is not marked \"Regression:\" in the report"
+      grep -Fw -- "$t" "$report" | grep -qi "regression" || say_fail "regression $t is not marked \"Regression:\" in the report"
     done
     if [ "$mocks" -gt 0 ]; then
       listed="$(section 'Mocks:' | grep -E '^ *- ' | grep -viE '^ *- *None' || true)"

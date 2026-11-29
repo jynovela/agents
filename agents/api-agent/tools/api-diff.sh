@@ -51,7 +51,7 @@ echo "== Spec files"
 for s in $SPECS; do
   if [ ! -f "$s" ]; then
     echo "$s: not found"
-  elif echo "$files" | grep -qx "$s"; then
+  elif echo "$files" | grep -Fqx -- "$s"; then
     echo "$s: changed on this branch"
   else
     echo "$s: unchanged on this branch"

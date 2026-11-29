@@ -27,10 +27,9 @@ SCREENS="$DESIGN/screens"
 MAPS="$DESIGN/flows"
 WIRES="$DESIGN/wireframes"
 
-esc() { printf '%s' "$1" | sed 's/[.[\*^$/]/\\&/g'; }
 
 # Design-Agent may change only files under design/ (not system.md) and its report.
-check_scope "^$(esc "$DESIGN")/|^$(esc "$(basename "$report")")\$"
+check_scope "^$(rx_escape "$DESIGN")/|^$(rx_escape "$(basename "$report")")\$"
 if changed_files | grep -qx "$DESIGN/system.md"; then
   say_fail "$DESIGN/system.md changed. Design-Agent reads the design system; it never edits it."
 fi
@@ -61,7 +60,7 @@ else
   else
     while IFS= read -r f; do
       [ -n "$f" ] || continue
-      sid="$(grep -E "^- $f: *S[0-9]+" "$map" | head -1 | sed -E "s/^- $f: *(S[0-9]+).*/\1/")"
+      sid="$(grep -E "^- $(rx_escape "$f"): *S[0-9]+" "$map" | head -1 | sed -E "s/^- $(rx_escape "$f"): *(S[0-9]+).*/\1/")"
       if [ -z "$sid" ]; then
         say_fail "step $f has no screen in $map (write \"- $f: S<n> <name>\")"
       elif [ -z "$(spec_for "$sid")" ]; then
@@ -89,20 +88,20 @@ done
 echo "Done."
 
 echo "== Specs"
-specs="$(changed_files | grep -E "^$(esc "$SCREENS")/S[0-9]+-.*\.md$" || true)"
+specs="$(changed_files | grep -E "^$(rx_escape "$SCREENS")/S[0-9]+-.*\.md$" || true)"
 written="$(section 'Screens written:')"
 for spec in $specs; do
   [ -f "$spec" ] || { say_fail "$spec was deleted. Never remove a screen spec."; continue; }
   sid="$(basename "$spec" | sed -E 's/^(S[0-9]+)-.*/\1/')"
   for h in Purpose "Reached from" Content Actions States Copy Accessibility "Open questions"; do
-    grep -qx "## $h" "$spec" || say_fail "$spec is missing the heading \"## $h\""
+    grep -Fqx -- "## $h" "$spec" || say_fail "$spec is missing the heading \"## $h\""
   done
   extra="$(grep -E '^## ' "$spec" | grep -vxE '## (Purpose|Reached from|Content|Actions|States|Copy|Accessibility|Open questions)' || true)"
   [ -z "$extra" ] || say_fail "$spec has a heading the spec format doesn't: $(echo "$extra" | head -1). Add to the existing sections instead."
   states="$(awk '/^## States/ {f=1; next} /^## / {f=0} f' "$spec")"
   for st in Empty Loading Error Success; do
-    line="$(printf '%s\n' "$states" | grep -E "^- $st:" | head -1)"
-    val="$(printf '%s\n' "$line" | sed -E "s/^- $st: *//")"
+    line="$(printf '%s\n' "$states" | grep -E "^- $(rx_escape "$st"):" | head -1)"
+    val="$(printf '%s\n' "$line" | sed -E "s/^- $(rx_escape "$st"): *//")"
     if [ -z "$line" ] || [ -z "$val" ]; then
       say_fail "$spec: state \"- $st:\" is missing or empty"
     elif printf '%s\n' "$val" | grep -qi '^not applicable'; then
@@ -124,7 +123,7 @@ for spec in $specs; do
         acct_name="$(printf '%s\n' "$shown" | awk '{print $1}' | sed 's/[.,;]$//')"
         if [ -z "$acct_file" ] || [ ! -f "$acct_file" ]; then
           say_fail "$spec: state \"$st\" names test account \"$acct_name\", but AGENTS.md lists no test accounts file; use \"new:\""
-        elif ! grep -qE -- "(^|[^A-Za-z0-9_.-])$(esc "$acct_name")([^A-Za-z0-9_-]|$)" "$acct_file"; then
+        elif ! grep -qE -- "(^|[^A-Za-z0-9_.-])$(rx_escape "$acct_name")([^A-Za-z0-9_-]|$)" "$acct_file"; then
           say_fail "$spec: test account \"$acct_name\" isn't in $acct_file; use \"new: <what it needs>\""
         fi
       fi
@@ -143,7 +142,7 @@ for spec in $specs; do
       *) say_fail "$spec: action must end in \"-> S<n>\", \"-> back\", or \"-> system: ...\": ${a:0:60}" ;;
     esac
   done <<< "$actions"
-  printf '%s\n' "$written" | grep -qE -- "^ *- *$sid( |:)" || say_fail "$sid changed but isn't under \"Screens written:\""
+  printf '%s\n' "$written" | grep -qE -- "^ *- *$(rx_escape "$sid")( |:)" || say_fail "$sid changed but isn't under \"Screens written:\""
   if git ls-files --error-unmatch "$spec" >/dev/null 2>&1; then
     removed="$(git diff HEAD -- "$spec" | grep -E '^-' | grep -vE '^--- (a/|/dev/null)' | grep -vE '^- *- *None *$' | grep -vE '^-Flows:' || true)"
     [ -z "$removed" ] || say_fail "$spec existed and lost or changed lines. Only add to an existing spec; list other changes under \"Ask first\"."
@@ -160,7 +159,7 @@ done
 [ -n "$specs" ] || echo "No spec changed."
 
 echo "== Flow maps"
-for m in $(changed_files | grep -E "^$(esc "$MAPS")/.*\.md$" || true); do
+for m in $(changed_files | grep -E "^$(rx_escape "$MAPS")/.*\.md$" || true); do
   if git ls-files --error-unmatch "$m" >/dev/null 2>&1; then
     removed="$(git diff HEAD -- "$m" | grep -E '^-' | grep -vE '^--- (a/|/dev/null)' || true)"
     [ -z "$removed" ] || say_fail "$m existed and lost or changed lines. Only add to it."
@@ -171,7 +170,7 @@ echo "Done."
 echo "== Wireframes"
 [ -z "${name:-}" ] || [ -f "$WIRES/$name.html" ] || say_fail "flow start page $WIRES/$name.html not found"
 [ -f "$WIRES/style.css" ] || say_fail "$WIRES/style.css not found (copy .agents/skills/design-agent/tools/wireframe.css)"
-for w in $(changed_files | grep -E "^$(esc "$WIRES")/.*\.html$" || true); do
+for w in $(changed_files | grep -E "^$(rx_escape "$WIRES")/.*\.html$" || true); do
   [ -f "$w" ] || continue
   if git ls-files --error-unmatch "$w" >/dev/null 2>&1; then
     removed="$(git diff HEAD -- "$w" | grep -E '^-' | grep -vE '^--- (a/|/dev/null)' || true)"
@@ -189,7 +188,7 @@ for w in $(changed_files | grep -E "^$(esc "$WIRES")/.*\.html$" || true); do
   if [ -n "$wspec" ]; then
     wact="$(awk '/^## Actions/ {f=1; next} /^## / {f=0} f' "$wspec" | grep -E '^- ' || true)"
     for t in $(grep -oE 'href="S[0-9]+\.html"' "$w" | sed -E 's/href="(S[0-9]+)\.html"/\1/' | sort -u); do
-      printf '%s\n' "$wact" | grep -qE -- "-> $t([^0-9]|$)" || say_fail "$w links to $t.html, but $wspec has no action -> $t. Add the action under \"## Actions\"."
+      printf '%s\n' "$wact" | grep -qE -- "-> $(rx_escape "$t")([^0-9]|$)" || say_fail "$w links to $t.html, but $wspec has no action -> $t. Add the action under \"## Actions\"."
     done
   fi
   for href in $(grep -oE 'href="[^"#]+' "$w" | sed 's/^href="//'); do

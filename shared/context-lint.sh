@@ -86,7 +86,7 @@ for f in $files; do
   case "$f" in .claude/agents/*|.agents/skills/*|agents/*|skills/*) ;; *) continue ;; esac
   head -1 "$f" | grep -qx -- '---' || { say_fail "$f has no frontmatter."; hits=$((hits + 1)); continue; }
   for key in name description; do
-    if ! sed -n '2,/^---$/p' "$f" | grep -q "^$key: ."; then
+    if ! sed -n '2,/^---$/p' "$f" | grep -Eq "^$(rx_escape "$key"): ."; then
       say_fail "$f frontmatter has no \"$key:\"."
       hits=$((hits + 1))
     fi

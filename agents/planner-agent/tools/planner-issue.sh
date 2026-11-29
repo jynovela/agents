@@ -11,6 +11,7 @@
 # Written for bash 3.2 and BSD tools, so it runs on a stock Mac.
 
 set -uo pipefail
+. "$(dirname "$0")/../../../shared/lib.sh"
 
 DRAFTS_DIR='.tickets/drafts'
 
@@ -32,7 +33,7 @@ id_of() {
   echo "$created" | sed -nE "s/.*DRAFT-$1 -> (exists: )?([A-Z][A-Z0-9]*-[0-9]+).*/\\2/p" | head -1
 }
 
-title="$(head -1 "$draft" | sed -E "s/^# DRAFT-$n: *//")"
+title="$(head -1 "$draft" | sed -E "s/^# DRAFT-$(rx_escape "$n"): *//")"
 body="$(tail -n +2 "$draft" | sed '/./,$!d')"
 
 missing=""
@@ -42,7 +43,7 @@ for k in $(echo "$body" | grep -Eo 'DRAFT-[0-9]+' | sed 's/DRAFT-//' | sort -nu)
     missing="$missing DRAFT-$k"
     continue
   fi
-  body="$(echo "$body" | sed -E "s/DRAFT-$k([^0-9]|$)/$id\\1/g")"
+  body="$(echo "$body" | sed -E "s/DRAFT-$(rx_escape "$k")([^0-9]|$)/$(rx_escape "$id")\\1/g")"
 done
 if [ -n "$missing" ]; then
   echo "ERROR: no Linear ID under \"Created:\" in $report for:$missing" >&2

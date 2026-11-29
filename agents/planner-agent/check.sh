@@ -77,7 +77,7 @@ for n in $drafts; do
   bad=0
   err() { say_fail "DRAFT-$n: $*"; bad=1; }
 
-  head -1 "$f" | grep -Eq "^# DRAFT-$n: [^[:space:]]" || err "first line must be \"# DRAFT-$n: <title>\""
+  head -1 "$f" | grep -Eq "^# DRAFT-$(rx_escape "$n"): [^[:space:]]" || err "first line must be \"# DRAFT-$n: <title>\""
   type="$(grep -E '^Type: ' "$f" | head -1 | sed 's/^Type: *//; s/[[:space:]]*$//')"
   case "$type" in
     Story|Task|Spike) ;;
@@ -85,7 +85,7 @@ for n in $drafts; do
   esac
 
   for h in "Context" "Out of scope" "Depends on" "Assumptions" "Open questions"; do
-    if ! grep -qx "## $h" "$f"; then
+    if ! grep -Fqx -- "## $h" "$f"; then
       err "missing heading \"## $h\""
     elif [ -z "$(dsection "$f" "$h" | nonblank)" ]; then
       err "\"## $h\" is empty; write \"- None\" if there is nothing"
@@ -204,7 +204,7 @@ if [ -n "$report" ]; then
 
     plan="$(rsection 'Plan')"
     for n in $drafts; do
-      echo "$plan" | grep -qw "DRAFT-$n" || say_fail "DRAFT-$n is not listed under \"Plan:\""
+      echo "$plan" | grep -Fqw -- "DRAFT-$n" || say_fail "DRAFT-$n is not listed under \"Plan:\""
     done
     for d in $(echo "$plan" | grep -Eo 'DRAFT-[0-9]+' | sort -u); do
       [ -f "$DRAFTS_DIR/$d.md" ] || say_fail "\"Plan:\" lists $d, but $DRAFTS_DIR/$d.md doesn't exist"
@@ -214,7 +214,7 @@ if [ -n "$report" ]; then
     [ -n "$goals" ] || say_fail "\"Goals:\" has no goals; list them as \"- G1: ...\""
     covered="$(rsection 'Plan'; rsection 'Open questions'; rsection 'Needs approval')"
     for g in $goals; do
-      echo "$covered" | grep -qw "$g" || say_fail "goal $g isn't covered by a ticket in \"Plan:\", or listed under \"Open questions:\" or \"Needs approval:\""
+      echo "$covered" | grep -Fqw -- "$g" || say_fail "goal $g isn't covered by a ticket in \"Plan:\", or listed under \"Open questions:\" or \"Needs approval:\""
     done
 
     echo "== Vague goals"
@@ -225,12 +225,12 @@ if [ -n "$report" ]; then
       word="$(echo "$gl" | sed -E 's/^- G[0-9]+:?//' | grep -Eiwo "$VAGUE_GOAL" | head -1 || true)"
       [ -n "$word" ] || continue
       vg=1
-      if rsection 'Open questions' | grep -qw "$g"; then
+      if rsection 'Open questions' | grep -Fqw -- "$g"; then
         echo "  OK  $g (\"$word\") is under \"Open questions:\""
         continue
       fi
       ok=0
-      for d in $(rsection 'Plan' | grep -w "$g" | grep -Eo '^- DRAFT-[0-9]+' | sed 's/^- //'); do
+      for d in $(rsection 'Plan' | grep -Fw -- "$g" | grep -Eo '^- DRAFT-[0-9]+' | sed 's/^- //'); do
         [ -f "$DRAFTS_DIR/$d.md" ] || continue
         if criteria_of "$DRAFTS_DIR/$d.md" | grep -i '(assumption)' | grep -q '[0-9]'; then ok=1; fi
       done
@@ -261,7 +261,7 @@ if [ -n "$report" ]; then
     questions="$(rsection 'Open questions')"
     for n in $drafts; do
       if dsection "$DRAFTS_DIR/DRAFT-$n.md" "Open questions" | nonblank | grep -qv '^- None'; then
-        echo "$questions" | grep -qw "DRAFT-$n" || say_fail "DRAFT-$n has open questions that aren't under \"Open questions:\" in the report"
+        echo "$questions" | grep -Fqw -- "DRAFT-$n" || say_fail "DRAFT-$n has open questions that aren't under \"Open questions:\" in the report"
       fi
     done
 
@@ -272,7 +272,7 @@ if [ -n "$report" ]; then
         say_fail "the \"created\" check is for Linear mode only"
       else
         for n in $drafts; do
-          echo "$created" | grep -Eq "DRAFT-$n -> (exists: )?[A-Z][A-Z0-9]*-[0-9]+" \
+          echo "$created" | grep -Eq "DRAFT-$(rx_escape "$n") -> (exists: )?[A-Z][A-Z0-9]*-[0-9]+" \
             || say_fail "\"Created:\" needs \"- DRAFT-$n -> <ID> <url>\" or \"- DRAFT-$n -> exists: <ID> (not created)\""
         done
       fi

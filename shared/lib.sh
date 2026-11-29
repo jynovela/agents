@@ -6,6 +6,12 @@
 # printed: only file names.
 
 fail=0
+
+# Escapes a value for an extended regex (grep -E, sed -E), so a path such as
+# src/app/api/[...path]/route.ts matches only itself. Use it, or grep -F, for
+# every path, name, or ID put into a pattern. tests/paths.sh enforces this.
+rx_escape() { printf '%s' "$1" | sed 's/[][\\.*^$+?(){}|/]/\\&/g'; }
+
 say_fail() { echo "FAIL: $*"; fail=1; }
 
 # Changed and untracked files, one per line.

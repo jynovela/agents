@@ -75,7 +75,7 @@ check_secrets
 
 echo "== Lint guard on the agent's changes"
 # The report may mention noqa or --no-verify in its text, so skip it.
-guard="$("$here/../../shared/lint-guard.sh" 2>&1 | grep '^FAIL: ' | sed 's/^FAIL: //' | grep -v "^$report[: ]" || true)"
+guard="$("$here/../../shared/lint-guard.sh" 2>&1 | grep '^FAIL: ' | sed 's/^FAIL: //' | grep -Ev "^$(rx_escape "$report")[: ]" || true)"
 if [ -z "$guard" ]; then
   echo "Passed."
 else
@@ -101,7 +101,7 @@ if [ -n "$scope" ]; then
     while IFS= read -r l; do
       loc="$(echo "$l" | cut -d: -f1,2)"
       code="$(echo "$l" | sed -E 's/^[^ ]+ ([A-Z]+[0-9]+).*/\1/')"
-      if echo "$approval" | grep -F -- "$loc" | grep -qw -- "$code"; then
+      if echo "$approval" | grep -F -- "$loc" | grep -Fqw -- "$code"; then
         echo "Listed: $loc $code"
       else
         say_fail "$loc $code is still a lint error but isn't under \"Needs approval\" as \"- $loc $code | ...\""
