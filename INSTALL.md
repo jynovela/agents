@@ -130,7 +130,9 @@ Do the steps in order. Every step ends with a line in your final report.
      `.agents/local/`, and the profile's `README.md` says what else to set
      for that stack.
    - A block of commands under the comment: change it in `SKILL.md`.
-     Change nothing else in that file.
+     Change nothing else in that file. An update keeps the block you
+     changed, and stops without installing anything if the new version no
+     longer has that comment.
    - Values in a script: never edit the script. An update replaces it.
      Find the lines under each `TAILOR` comment in the script. For every
      value that doesn't fit this project, write the whole line with the
@@ -247,5 +249,8 @@ Read AGENTS.md and .agents/skills/docs-agent/SKILL.md first. Act as Docs-Agent. 
 To update the agents later, pull the agents repo and run step 4 again. It
 replaces the files under `.agents/` and `.claude/agents/`. It keeps your
 `AGENTS.md` and the settings in `.agents/local/`. A block of commands you
-changed inside a `SKILL.md` in step 7 is replaced: run
-`git diff .agents .claude` after the update and put those lines back.
+changed under a `TAILOR` comment in a `SKILL.md` in step 7 is kept, and the
+update names each one it kept. If the new version no longer has that
+comment, the update stops and installs nothing: copy the block, run step 4
+again with `KEEP_TAILORED=0` in front, and put your commands into the new
+version. Any other change inside `.agents/skills/` is replaced.
