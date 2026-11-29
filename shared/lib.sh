@@ -78,6 +78,35 @@ check_secrets() {
   [ "$hits" -eq 0 ] && echo "No secret-like values found in added lines."
 }
 
+# Approvals of guarded changes. A person approves a change to a guarded file
+# (a hook, a lint or CI config, a check script); then an approval file in
+# .agents/approvals/ says who approved it ("Approved by:"), quotes them
+# ("Owner's words:"), and names the file and the git hash of its approved
+# content:
+#   - .github/workflows/ci.yml 3b18e512dba79e4c8300dd08aeb37f8e728b8dad
+#   - old/script.sh deleted
+# Any later edit changes the hash, so it needs a new approval. Make the lines
+# with .agents/shared/approve.sh. See "Approving guarded changes" in
+# .agents/setup/lint.md.
+APPROVALS_DIR=".agents/approvals"
+
+# Prints the approval file that approves the current content of file $1, or
+# nothing. A deleted file needs a "deleted" line.
+approval_for() {
+  local want
+  [ -d "$APPROVALS_DIR" ] || return 0
+  if [ -e "$1" ]; then
+    want="$(git hash-object -- "$1" 2>/dev/null)" || return 0
+  else
+    want="deleted"
+  fi
+  # Only a file that says who approved it, and quotes their words, counts.
+  grep -lxF -- "- $1 $want" "$APPROVALS_DIR"/*.md 2>/dev/null |
+    while IFS= read -r a; do
+      grep -q '^Approved by: ..*' "$a" && grep -q "^Owner's words: ..*" "$a" && echo "$a"
+    done | head -n 1
+}
+
 # Fails when the report file $1 lacks any of the remaining arguments.
 check_headings() {
   local report="$1" h

@@ -12,7 +12,10 @@
 #   origin/main). Use it in CI.
 #
 # Exit code 0 means no shortcut found. Any failure prints FAIL and exits 1.
-# Only a human approves a weakened check.
+# Only a person approves a weakened check: a file whose current content an
+# approval file in .agents/approvals/ names passes checks 1 and 2, with an
+# APPROVED line. A production deploy command is never approved here. See
+# "Approving guarded changes" in .agents/setup/lint.md.
 
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
@@ -85,6 +88,17 @@ allowed_near() {
   sed -n "${start},${2}p" "$1" | grep -Eq "$ALLOW_NEAR"
 }
 
+# True, with an APPROVED line, when a person approved the current content of
+# file $1. Prints the line once per file.
+approved_seen=" "
+approved() {
+  local a
+  a="$(approval_for "$1")"
+  [ -n "$a" ] || return 1
+  case "$approved_seen" in *" $1 "*) ;; *) echo "APPROVED: $1, in $a"; approved_seen="$approved_seen$1 " ;; esac
+  return 0
+}
+
 changed="$(build_changed)"
 echo "== Build files changed (since ${base:-HEAD})"
 if [ -z "$changed" ]; then
@@ -106,6 +120,7 @@ for f in $changed; do
       if echo "$text" | grep -q 'continue-on-error' && allowed_near "$f" "$n"; then
         continue
       fi
+      approved "$f" && continue
       say_fail "$f:$n makes a failing step pass. Fix the cause, or ask a human to approve it."
       hits=$((hits + 1))
     fi
@@ -117,6 +132,7 @@ echo "== Steps or commands removed"
 hits=0
 for f in $changed; do
   if [ ! -f "$f" ]; then
+    approved "$f" && continue
     say_fail "$f was deleted. Deleting a build file needs a human."
     hits=$((hits + 1))
     continue
@@ -140,6 +156,7 @@ for f in $changed; do
     if echo "$added" | sed 's/^[[:space:]]*//' | grep -qxF -- "$trimmed"; then
       continue
     fi
+    approved "$f" && continue
     say_fail "$f: removed or changed \"$(echo "$trimmed" | cut -c1-60)\". Removing a step needs a human. If you changed it, list the old and new line in your report."
     hits=$((hits + 1))
   done <<< "$(build_removed_lines "$f")"

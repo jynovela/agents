@@ -2,9 +2,10 @@
 # order agents run them. Copy it to .github/workflows/ci.yml and fill in the
 # TAILOR lines. See .agents/setup/build.md.
 #
-# Every step blocks the merge except the lint guard, which is report-only on
-# purpose (see .agents/setup/lint.md). Never add continue-on-error to any other step:
-# build-guard.sh fails on it.
+# Every step blocks. Never add continue-on-error to a step: build-guard.sh
+# fails on it. A guarded change a person approved passes the guards through
+# its file in .agents/approvals/ (see "Approving guarded changes" in
+# .agents/setup/lint.md).
 #
 # It runs on pull requests and on every push to main, so it also works when
 # agents commit straight to main.
@@ -57,9 +58,8 @@ jobs:
         run: .agents/shared/secret-scan.sh "$BASE"
       - name: Build guard
         run: .agents/shared/build-guard.sh "$BASE"
-      - name: Lint guard (shows shortcuts for the reviewer)
+      - name: Lint guard
         run: .agents/shared/lint-guard.sh "$BASE"
-        continue-on-error: true
       - run: .agents/shared/context-lint.sh
 
       # TAILOR: "Lint code" from AGENTS.md.

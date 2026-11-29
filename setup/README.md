@@ -81,6 +81,7 @@ untested.
 
 ## Commit the setup yourself
 
-Agents never commit. Commit the setup files yourself with
-`git commit --no-verify`: the lint guard blocks changes to hooks and config,
-so agents can't loosen them later.
+The lint guard blocks changes to hooks and config, so agents can't loosen
+them later. That includes the setup commit itself. Commit it with an
+approval file that lists every guarded file, as "Approving guarded changes"
+in [lint.md](lint.md) says. Nobody needs `--no-verify`.

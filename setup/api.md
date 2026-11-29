@@ -128,10 +128,11 @@ don't edit the spec except for the test in step 9, which you undo. Keep a list o
       rename.
     - `TAILOR` comments you couldn't fill in.
     - The CI step below, for whoever owns the CI workflow.
-    - That they should commit the new files themselves with
-      `git commit --no-verify`. The lint guard blocks changes to
-      `.spectral.yaml`, `.api/`, and `.githooks/` so agents can't loosen
-      them, and that includes this first commit. Don't commit for them.
+    - That the new files need the person's approval before they're
+      committed. The lint guard blocks changes to `.spectral.yaml`,
+      `.api/`, and `.githooks/` so agents can't loosen them, and that
+      includes this first commit. See "Approving guarded changes" in
+      `.agents/setup/lint.md`.
 
 ## Approve a breaking change
 
@@ -141,9 +142,10 @@ When the spec diff fails, it prints one line per change, like:
 NEEDS APPROVAL  GET /items response-optional-property-removed: removed the optional property 'items/items/name' ...
 ```
 
-If you accept the break, add a line to `.api/approved.md` and commit it
-yourself, with `git commit --no-verify` (the lint guard blocks changes to that
-file, so agents can't approve their own changes):
+If you accept the break, add a line to `.api/approved.md`. The lint guard
+blocks changes to that file, so agents can't approve their own changes:
+commit it with an approval file, as "Approving guarded changes" in
+`.agents/setup/lint.md` says.
 
 ```markdown
 - GET /items response-optional-property-removed (ITEM-14)
