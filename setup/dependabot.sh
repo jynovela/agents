@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Writes .github/dependabot.yml for a project, with one entry for each package
-# ecosystem it finds in the project root, plus github-actions.
+# ecosystem it finds in the project root, plus github-actions. Also writes
+# .github/workflows/dependabot-automerge.yml, which merges Dependabot pull
+# requests once ci passes, except major updates. Neither file is ever
+# overwritten.
 #
 # Usage: .agents/setup/dependabot.sh [<project-dir>]
 #   project-dir: the project root. Default: the current folder.
@@ -19,6 +22,7 @@
 
 set -euo pipefail
 
+here="$(cd "$(dirname "$0")" && pwd)"
 project="${1:-.}"
 cd "$project"
 file=".github/dependabot.yml"
@@ -46,51 +50,75 @@ ecosystems() {
   echo github-actions
 }
 
-# The entry for one ecosystem.
+# The entry for one ecosystem. See "Dependabot" in .agents/setup/security.md
+# for why each line is there.
 #
-# Security updates are what matter. They open as soon as an advisory is
-# published, whatever the schedule says, grouped into one pull request per
-# ecosystem.
-#
-# Version updates stay quiet: once a month, at most 2 open at a time, and
+# Security updates are not grouped: each opens as soon as an advisory has a
+# fix, whatever the schedule. Version updates come once a week, grouped, and
 # each version only after it has been out for 7 days (a hijacked release is
-# usually pulled within days). Minor and patch updates come as one pull
-# request. Lint tools come in their own pull request, because a change to
-# them is a guarded change that needs the person's approval (see "Approving
-# guarded changes" in .agents/setup/lint.md). Major updates come one at a time.
+# usually pulled within days, and minor and patch updates merge without a
+# person). Lint tools come in their own group, because a change to them is a
+# guarded change the lint guard fails on until a person approves it. Major
+# updates come in their own group, so one breaking major doesn't hold back
+# the safe updates, and the auto-merge workflow leaves them for review.
 entry() {
   echo "  - package-ecosystem: \"$1\""
   echo "    directory: \"/\""
   echo "    schedule:"
-  echo "      interval: \"monthly\""
-  echo "    open-pull-requests-limit: 2"
+  echo "      interval: \"weekly\""
+  echo "      day: \"monday\""
+  echo "      time: \"06:00\""
+  echo "      timezone: \"Etc/UTC\""
+  echo "    open-pull-requests-limit: 5"
   echo "    cooldown:"
   echo "      default-days: 7"
   echo "    groups:"
-  echo "      security:"
-  echo "        applies-to: security-updates"
-  echo "        patterns: [\"*\"]"
-  if [ "$1" != github-actions ] && [ "$1" != docker ]; then
+  if [ "$1" = github-actions ]; then
+    echo "      github-actions:"
+    echo "        patterns: [\"*\"]"
+    return
+  fi
+  if [ "$1" != docker ]; then
     echo "      lint-tools:"
     echo "        patterns: [\"*lint*\", \"prettier*\", \"@biomejs/*\", \"ruff\", \"mypy\", \"black\"]"
-    echo "        update-types: [\"minor\", \"patch\"]"
   fi
   echo "      minor-and-patch:"
   echo "        patterns: [\"*\"]"
   echo "        update-types: [\"minor\", \"patch\"]"
+  echo "      major-updates:"
+  echo "        patterns: [\"*\"]"
+  echo "        update-types: [\"major\"]"
 }
 
 has() {
   grep -Eq "package-ecosystem:[[:space:]]*[\"']?$1[\"']?[[:space:]]*\$" "$file"
 }
 
+automerge=".github/workflows/dependabot-automerge.yml"
+if [ -f "$automerge" ]; then
+  echo "$automerge already exists. Left as it is."
+else
+  mkdir -p .github/workflows
+  cp "$here/dependabot-automerge.yml" "$automerge"
+  echo "Created $automerge."
+fi
+ci_name=""
+if [ -f .github/workflows/ci.yml ]; then
+  ci_name="$(sed -n 's/^name:[[:space:]]*//p' .github/workflows/ci.yml | head -n 1 | tr -d "\"'")"
+fi
+if [ -n "$ci_name" ] && [ "$ci_name" != ci ]; then
+  echo "TAILOR: .github/workflows/ci.yml is named \"$ci_name\". Set \"workflows: [$ci_name]\" in $automerge."
+fi
+
 if [ ! -f "$file" ]; then
   mkdir -p .github
   {
     echo "$marker"
-    echo "# Security updates open right away. Version updates come monthly and grouped."
-    echo "# Turning on alerts and security updates is a repository setting, not this"
-    echo "# file: see \"Dependabot\" in .agents/setup/security.md."
+    echo "# Weekly version updates, grouped. Security updates open right away, one"
+    echo "# pull request per fix. .github/workflows/dependabot-automerge.yml merges"
+    echo "# each one once ci passes, except major updates. Alerts and security updates"
+    echo "# are repository settings: see \"Dependabot\" in .agents/setup/security.md."
+    echo "# TAILOR: set timezone to the team's, such as America/Chicago."
     echo "version: 2"
     echo "updates:"
     for e in $(ecosystems); do entry "$e"; done

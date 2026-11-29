@@ -1,0 +1,55 @@
+# Merges a Dependabot pull request once the "ci" workflow passes on it.
+# Written by .agents/setup/dependabot.sh. See "Dependabot" in
+# .agents/setup/security.md.
+#
+# - Only Dependabot's own pull requests. Any other pull request, or a ci run
+#   that failed, is left alone.
+# - Major updates (the "major-updates" group) are left open for a person to
+#   review: a major version can break things the tests don't cover, and main
+#   may deploy to production.
+# - --match-head-commit merges only the exact commit ci tested. A push to the
+#   branch after ci started makes the merge refuse.
+# - Lint tool and GitHub Actions updates change guarded files, so the lint
+#   guard fails ci on them and they stay open until a person approves them.
+#
+# TAILOR: "workflows: [ci]" must match the name: line of the project's CI
+# workflow, and that workflow must run on pull_request. This file only runs
+# from the default branch.
+name: dependabot-automerge
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  merge:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Merge the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          author="$(gh pr view "$BRANCH" --repo "$REPO" --json author --jq .author.login)"
+          if [ "$author" != "app/dependabot" ] && [ "$author" != "dependabot[bot]" ]; then
+            echo "The pull request on $BRANCH is by $author, not Dependabot. Not merging."
+            exit 0
+          fi
+          title="$(gh pr view "$BRANCH" --repo "$REPO" --json title --jq .title)"
+          case "$BRANCH $title" in
+            *major-updates*)
+              echo "Major updates wait for a person to review them. Not merging."
+              exit 0
+              ;;
+          esac
+          gh pr merge "$BRANCH" --repo "$REPO" --squash --delete-branch --match-head-commit "$SHA"

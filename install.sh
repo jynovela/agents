@@ -21,7 +21,8 @@
 #   CLAUDE.md, .markdownlint-cli2.yaml   created only when the project has none
 #   .claude/settings.json       created only when the project has none, with a
 #                               SessionStart hook that runs .agents/shared/session-start.sh
-#   .github/dependabot.yml      written by .agents/setup/dependabot.sh: created when
+#   .github/dependabot.yml and .github/workflows/dependabot-automerge.yml
+#                               written by .agents/setup/dependabot.sh: created when
 #                               the project has none, never overwritten
 # Running it again replaces the files under .agents/ and .claude/ with this
 # repo's version. It never commits. When it finishes it runs
@@ -219,9 +220,11 @@ elif ! grep -q 'session-start\.sh' "$target/.claude/settings.json"; then
   echo "ADD BY HAND: .claude/settings.json has no SessionStart hook. Add the one in \"Session start\" in .agents/setup/lint.md."
 fi
 
-# Dependabot: one entry per package ecosystem the project uses. An existing
-# file is never overwritten. Alerts and security updates are repository
-# settings the person turns on: see "Dependabot" in .agents/setup/security.md.
+# Dependabot: weekly grouped updates for each package ecosystem the project
+# uses, and a workflow that merges them when ci passes, except major updates.
+# Existing files are never overwritten. Alerts and security updates are
+# repository settings the person turns on: see "Dependabot" in
+# .agents/setup/security.md.
 "$target/.agents/setup/dependabot.sh" "$target"
 
 # Record which library commit this is, so a project can tell how old its

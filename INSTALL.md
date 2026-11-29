@@ -218,10 +218,10 @@ Do the steps in order. Every step ends with a line in your final report.
     <the output of: git status --short>
     ```
 
-    Under "For you to do", always include the two commands that turn on
-    Dependabot alerts and security updates, from "Dependabot" in
-    `.agents/setup/security.md`. Agents never run them: they change a
-    repository setting.
+    Under "For you to do", always include the settings link and the five
+    Dependabot settings from "Settings the person turns on" in
+    `.agents/setup/security.md`, with the project's owner and repository
+    names filled in. Agents never change them: they are repository settings.
 
     Also always include: review the changes, then say
     yes to approve the guarded files. The lint guard blocks changes to hooks
