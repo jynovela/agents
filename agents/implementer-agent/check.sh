@@ -181,6 +181,12 @@ echo "== Tests on the committed code (HEAD), before the change"
 before=""
 wt="$(mktemp -d)"
 if git worktree add -q --detach "$wt" HEAD >/dev/null 2>&1; then
+  # The temporary checkout has no installed packages. Give it this checkout's
+  # (hard links where possible), so the app can start there. Turbopack refuses
+  # a symlinked node_modules.
+  if [ -d node_modules ] && [ ! -e "$wt/node_modules" ]; then
+    cp -al node_modules "$wt/node_modules" 2>/dev/null || cp -a node_modules "$wt/node_modules"
+  fi
   before="$(cd "$wt" && "$helper" raw 2>&1)"
   check_run "$before" "$wt"
   (cd "$wt" && "$helper" stop >/dev/null 2>&1)
