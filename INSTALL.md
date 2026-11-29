@@ -182,7 +182,8 @@ Do the steps in order. Every step ends with a line in your final report.
     - On `ASK`, fix the setup cause (a pattern in `.agents/local/`, a
       command in `AGENTS.md`, a missing tool), not the ticket. Then start
       the ticket again on a fresh branch.
-    - Done means `DONE`, and the person merged the branch.
+    - Done means `DONE`, and the person merged the branch. Then run
+      SMOKE-2 from the same file the same way, and wait for its `DONE` too.
 
 11. **Report.** End with exactly these headings. Write "None" under a
     heading only after you did the step that fills it.
