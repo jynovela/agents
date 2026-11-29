@@ -87,7 +87,12 @@ Do the steps in order. Every step ends with a line in your final report.
      failed. Keep a list of what failed, for the report.
    - A test command that runs but finds no tests yet counts as working.
      Write it: Test-Agent adds the tests later. This holds for "Unit tests"
-     and "Acceptance tests".
+     and "Acceptance tests". Many runners exit with an error when they find
+     no tests: Playwright, pytest, Jest, Vitest, and unittest from Python
+     3.12. If "no tests found" is the only error, write the command anyway.
+     Playwright is the exception that blocks CI: add one smoke test of the
+     health route first, as `.agents/setup/profiles/playwright/README.md`
+     shows, and run the command again.
    - Leave the lines that point at `.agents/shared/` scripts as they are.
    - Fill in "Tickets" and "Design" only from what the user told you or the
      project shows. Otherwise leave the default and put the question in the
@@ -119,6 +124,11 @@ Do the steps in order. Every step ends with a line in your final report.
    comment. It names what to set: a block of commands under it, or values
    in that agent's `check.sh` or `tools/` scripts. Set them to match
    `AGENTS.md`.
+   - Test runner profile: do this first. Follow the steps in
+     `.agents/setup/profiles/README.md`. They copy the settings for the
+     project's test runner, such as Playwright or Vitest, into
+     `.agents/local/`, and the profile's `README.md` says what else to set
+     for that stack.
    - A block of commands under the comment: change it in `SKILL.md`.
      Change nothing else in that file.
    - Values in a script: never edit the script. An update replaces it.

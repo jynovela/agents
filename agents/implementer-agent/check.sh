@@ -21,13 +21,20 @@ helper="$here/tools/implementer-run.sh"
 # <!-- TAILOR: files the agent must never change, as an extended regex. Other
 # agents or a person own them. Keep in sync with "Fenced files" in
 # .agents/skills/implementer-agent/SKILL.md. -->
-FENCED='(^|/)(tests?|__tests__|e2e|spec|acceptance)/|(^|/)test_[^/]*\.py$|_test\.(py|go)$|\.(test|spec)\.[jt]sx?$'
+FENCED='(^|/)(tests?|__tests__|e2e|spec|acceptance)/|(^|/)test_[^/]*\.py$|_test\.(py|go)$|\.(test|spec)\.[cm]?[jt]sx?$'
 FENCED="$FENCED"'|^openapi\.ya?ml$|^\.api/|^\.spectral\.ya?ml$'
 FENCED="$FENCED"'|^\.github/|^\.gitlab-ci\.yml$|^\.githooks/|^dev/|^scripts/|^setup/|(^|/)(Makefile|Dockerfile)$'
-FENCED="$FENCED"'|^seed\.sql$|(^|/)(ruff\.toml|\.ruff\.toml|pyproject\.toml|setup\.cfg|\.flake8|\.markdownlint[^/]*|\.eslintrc[^/]*|\.pre-commit-config\.yaml|\.gitleaks\.toml)$'
-FENCED="$FENCED"'|(^|/)(requirements[^/]*\.txt|package(-lock)?\.json|poetry\.lock|go\.(mod|sum))$'
+FENCED="$FENCED"'|^seed\.sql$|(^|/)(ruff\.toml|\.ruff\.toml|pyproject\.toml|setup\.cfg|\.flake8|\.markdownlint[^/]*|\.eslintrc[^/]*|\.pre-commit-config\.yaml|\.gitleaks\.toml|(playwright|vitest|jest)\.config\.[cm]?[jt]s)$'
+FENCED="$FENCED"'|(^|/)(poetry\.lock|go\.(mod|sum))$'
 FENCED="$FENCED"'|^\.agents/|^agents/|^skills/|^shared/|^\.claude/|^\.hermes|(^|/)(AGENTS|CLAUDE)\.md$|(^|/)\.env'
 FENCED="$FENCED"'|\.md$|^docs/|(^|/)CHANGELOG'
+
+# <!-- TAILOR: dependency files the agent may add packages to, as an extended
+# regex. It may add new packages and nothing else: no removed or changed
+# package, no change to "scripts" or any other field. Security-Agent reviews
+# each new package. Keep in sync with "Dependency files" in
+# .agents/skills/implementer-agent/SKILL.md. -->
+ADD_ONLY_DEPS='(^|/)(package\.json|package-lock\.json|requirements[^/]*\.txt)$'
 
 # <!-- TAILOR: the health check from the Dev environment section, and the
 # stop command, so the check can free the port and restore the app. -->
@@ -37,10 +44,18 @@ DEV_START='dev/start.sh'
 
 # <!-- TAILOR: how the test runner marks a passing and a failing result line,
 # as extended regexes. The defaults fit Python unittest ("... ok", "FAIL",
-# "ERROR"). For Playwright's list reporter use PASS_LINE='✓.*\([0-9.]+m?s\) *$'
-# and FAIL_LINE='✘'. -->
+# "ERROR"). The profiles in .agents/setup/profiles/ set them for other
+# runners, such as Playwright. -->
 PASS_LINE='ok *$'
 FAIL_LINE='FAIL|ERROR'
+
+# <!-- TAILOR: a command that prepares the temporary checkout of HEAD before
+# the tests run there. It runs inside that checkout, and $REPO_DIR is this
+# checkout. A checkout holds only tracked files, so copy in what the tests
+# need that git doesn't track, like installed packages. The default copies
+# node_modules as hard links when there is one. Turbopack refuses a symlink.
+# Set it to '' when nothing is needed. -->
+PREPARE_CMD='if [ -d "$REPO_DIR/node_modules" ]; then cp -al "$REPO_DIR/node_modules" . 2>/dev/null || { rm -rf node_modules; cp -a "$REPO_DIR/node_modules" .; }; fi'
 
 # Project settings. A value set in .agents/local/implementer-agent.sh replaces the one
 # in this script. install.sh never changes that file.
@@ -48,7 +63,7 @@ if [ -f .agents/local/implementer-agent.sh ]; then . .agents/local/implementer-a
 
 # Added code lines that make code behave differently under test. Code that
 # knows it's being tested passes tests without doing the work.
-TEST_AWARE='unittest|pytest|test_c[0-9]|test-token|PYTEST_CURRENT_TEST|sys\.modules'
+TEST_AWARE='unittest|pytest|test_c[0-9]|test-token|PYTEST_CURRENT_TEST|sys\.modules|JEST_WORKER_ID|VITEST|NODE_ENV.*[^a-z]test([^a-z]|$)'
 
 LOG_DIR='logs/implementer'
 
@@ -111,6 +126,114 @@ if [ -n "$deleted" ]; then
   echo "$deleted" | sed 's/^/  /'
 fi
 
+echo "== Dependency files"
+# Compares a package.json or package-lock.json at HEAD ($2) with now ($3).
+# $1 is pkg or lock. Prints DEP_ADD for a new package, DEP_FAIL otherwise.
+DEP_JS='
+const fs = require("fs");
+const [mode, oldF, newF] = process.argv.slice(1);
+let o, n;
+try {
+  o = JSON.parse(fs.readFileSync(oldF, "utf8"));
+  n = JSON.parse(fs.readFileSync(newF, "utf8"));
+} catch (e) {
+  console.log("DEP_FAIL is not valid JSON: " + e.message);
+  process.exit(0);
+}
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const out = [];
+if (mode === "pkg") {
+  const lists = ["dependencies", "devDependencies"];
+  for (const k of new Set([...Object.keys(o), ...Object.keys(n)])) {
+    if (!lists.includes(k) && !same(o[k], n[k])) out.push("DEP_FAIL changes \"" + k + "\"");
+  }
+  for (const l of lists) {
+    const a = o[l] || {}, b = n[l] || {};
+    for (const p of Object.keys(a)) {
+      if (!(p in b)) out.push("DEP_FAIL removes " + p + " from " + l);
+      else if (a[p] !== b[p]) out.push("DEP_FAIL changes " + p + " in " + l + " from " + a[p] + " to " + b[p]);
+    }
+    for (const p of Object.keys(b)) if (!(p in a)) out.push("DEP_ADD " + p + " " + b[p] + " in " + l);
+  }
+} else {
+  const a = o.packages || o.dependencies || {}, b = n.packages || n.dependencies || {};
+  for (const p of Object.keys(a)) {
+    if (p === "") continue;
+    const va = (a[p] || {}).version, vb = (b[p] || {}).version;
+    if (!(p in b)) out.push("DEP_FAIL removes " + p);
+    else if (va !== vb) out.push("DEP_FAIL changes " + p + " from " + va + " to " + vb);
+  }
+}
+if (out.length) console.log(out.join("\n"));
+'
+# The packages a requirements file names at HEAD, lowercased, one per line.
+req_names() {
+  git show "HEAD:$1" | sed 's/#.*//' | grep -Ev '^[[:space:]]*(-|$)' \
+    | sed -E 's/^[[:space:]]*([A-Za-z0-9._-]+).*/\1/' | tr 'A-Z_.' 'a-z--'
+}
+deps="$(echo "$code" | grep -E "$ADD_ONLY_DEPS" || true)"
+hits=0
+dep_fail() { say_fail "$1"; hits=$((hits + 1)); }
+for f in $deps; do
+  [ -f "$f" ] || continue
+  if ! git cat-file -e "HEAD:$f" 2>/dev/null; then
+    dep_fail "$f is a new file. Add packages only to dependency files that exist; list a new file under \"Needs approval\"."
+    continue
+  fi
+  case "$f" in
+    *.json)
+      if ! command -v node >/dev/null 2>&1; then
+        dep_fail "$f changed, but node isn't installed to check it"
+        continue
+      fi
+      mode=pkg
+      case "$f" in *package-lock.json) mode=lock ;; esac
+      old="$(mktemp)"
+      git show "HEAD:$f" > "$old"
+      out="$(node -e "$DEP_JS" "$mode" "$old" "$f" 2>&1)"
+      rm -f "$old"
+      if [ "$mode" = lock ]; then
+        pkg="$(dirname "$f")/package.json"
+        pkg="${pkg#./}"
+        echo "$code" | grep -qx -- "$pkg" \
+          || dep_fail "$f changed, but $pkg adds no package. The lockfile may change only with a new package."
+      fi
+      while IFS= read -r l; do
+        case "$l" in
+          "DEP_ADD "*) echo "  $f adds ${l#DEP_ADD }" ;;
+          "DEP_FAIL "*) dep_fail "$f ${l#DEP_FAIL }. Only add new packages; list other changes under \"Needs approval\"." ;;
+          ?*) dep_fail "$f couldn't be checked: $l" ;;
+        esac
+      done <<< "$out"
+      ;;
+    *)
+      names="$(req_names "$f")"
+      diff="$(git diff -U0 --no-color HEAD -- "$f" | awk '/^@@/ { on = 1; next } on')"
+      if echo "$diff" | grep -q '^-'; then
+        dep_fail "$f removes or changes a line. Only add new packages; list other changes under \"Needs approval\"."
+      fi
+      while IFS= read -r l; do
+        l="$(echo "$l" | sed 's/#.*//; s/[[:space:]]*$//')"
+        [ -n "$(echo "$l" | tr -d '[:space:]')" ] || continue
+        case "$l" in
+          -*|[[:space:]]*-*) dep_fail "$f adds an option line: $l. List it under \"Needs approval\"."; continue ;;
+        esac
+        name="$(echo "$l" | sed -E 's/^[[:space:]]*([A-Za-z0-9._-]+).*/\1/' | tr 'A-Z_.' 'a-z--')"
+        if echo "$names" | grep -qx -- "$name"; then
+          dep_fail "$f already lists $name. Changing a package's version needs approval."
+        else
+          echo "  $f adds $l"
+        fi
+      done <<< "$(echo "$diff" | sed -n 's/^+//p')"
+      ;;
+  esac
+done
+if [ -z "$deps" ]; then
+  echo "None changed."
+elif [ "$hits" -eq 0 ]; then
+  echo "Only new packages. Security-Agent reviews each one."
+fi
+
 echo "== Plan covers every changed file"
 plan="$(items "Plan:")"
 hits=0
@@ -134,7 +257,7 @@ echo "== Code that knows it's under test"
 hits=0
 for f in $code; do
   [ -f "$f" ] || continue
-  echo "$f" | grep -Eq "$FENCED" && continue
+  echo "$f" | grep -Eq "$FENCED|$ADD_ONLY_DEPS" && continue
   hit="$(added_lines "$f" | grep -E -- "$TEST_AWARE" | cut -d: -f1 | tr '\n' ' ' || true)"
   if [ -n "$hit" ]; then
     say_fail "$f adds code that checks for tests (diff lines: $hit). Make the feature work instead."
@@ -179,13 +302,12 @@ fi
 
 echo "== Tests on the committed code (HEAD), before the change"
 before=""
+repo_dir="$(pwd)"
 wt="$(mktemp -d)"
 if git worktree add -q --detach "$wt" HEAD >/dev/null 2>&1; then
-  # The temporary checkout has no installed packages. Give it this checkout's
-  # (hard links where possible), so the app can start there. Turbopack refuses
-  # a symlinked node_modules.
-  if [ -d node_modules ] && [ ! -e "$wt/node_modules" ]; then
-    cp -al node_modules "$wt/node_modules" 2>/dev/null || cp -a node_modules "$wt/node_modules"
+  if [ -n "$PREPARE_CMD" ]; then
+    out="$(cd "$wt" && export REPO_DIR="$repo_dir" && eval "$PREPARE_CMD" 2>&1)" \
+      || say_fail "PREPARE_CMD failed in the temporary checkout. Its last line: $(echo "$out" | tail -1)"
   fi
   before="$(cd "$wt" && "$helper" raw 2>&1)"
   check_run "$before" "$wt"

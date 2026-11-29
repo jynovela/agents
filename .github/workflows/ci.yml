@@ -23,6 +23,8 @@ jobs:
         run: tests/flow.sh
       - name: Project settings survive an update
         run: tests/local-settings.sh
+      - name: Checks read each test runner's output
+        run: tests/checks.sh
       - name: Key checks catch a bad setup and never print a secret
         run: tests/env-probe.sh
       - name: doctor --fresh catches warm-only commands

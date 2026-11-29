@@ -31,11 +31,24 @@ DEV_START='dev/start.sh'
 DEV_STOP='dev/stop.sh'
 DEV_HEALTH='dev/health.sh'
 
+# <!-- TAILOR: a prefix for every test command, so tickets that run at the
+# same time in other worktrees take turns with a shared service, like one
+# test database. Empty runs the tests as they are. Example:
+#   SERIAL_CMD='.agents/shared/serial.sh /tmp/myapp-db.lock --'
+# With a prefix, each test command runs in a new bash, so export any
+# variable it uses. The app's start command is never prefixed. -->
+SERIAL_CMD=''
+
 # <!-- TAILOR: extended regexes for the test runner's output. RAN_PATTERN's
 # first group is the name of a test that ran; FAIL_PATTERN's second group is
-# a failing test's name. -->
+# a failing test's name. The UNIT_ values are for the unit test output:
+# UNIT_FAIL_PATTERN works like FAIL_PATTERN (empty means the same as
+# FAIL_PATTERN), and UNIT_SUMMARY matches the runner's summary line. A
+# profile in .agents/setup/profiles/ sets them all for one runner. -->
 RAN_PATTERN='^(test[A-Za-z0-9_]*) \('
 FAIL_PATTERN='^(FAIL|ERROR): ([A-Za-z0-9_]+)'
+UNIT_FAIL_PATTERN=''
+UNIT_SUMMARY='^(OK|FAILED|NO TESTS RAN).*'
 
 # <!-- TAILOR: the lint command for a list of files, and which files it lints.
 # Leave LINT_CMD empty if the project has no linter. -->
@@ -52,6 +65,7 @@ SECURITY_PATTERN='subprocess|os\.system|shell=|eval\(|exec\(|pickle|yaml\.load|e
 # Project settings. A value set in .agents/local/implementer-agent.sh replaces the one
 # in this script. install.sh never changes that file.
 if [ -f .agents/local/implementer-agent.sh ]; then . .agents/local/implementer-agent.sh; fi
+[ -n "$UNIT_FAIL_PATTERN" ] || UNIT_FAIL_PATTERN="$FAIL_PATTERN"
 
 # Where logs go, and files that are never part of the code change.
 LOG_DIR='logs/implementer'
@@ -115,6 +129,15 @@ stop_app() {
   echo "STOP_FAILED: the app still answers after $DEV_STOP"
 }
 
+# Runs test command $1, after SERIAL_CMD when it is set.
+run_test_cmd() {
+  if [ -n "$SERIAL_CMD" ]; then
+    eval "$SERIAL_CMD bash -c \"\$1\""
+  else
+    eval "$1"
+  fi
+}
+
 # Restarts the app, runs both test suites, and prints the raw output followed
 # by result lines. The last line is RUN_DONE when it finished.
 run_all() {
@@ -126,10 +149,10 @@ run_all() {
     fi
   fi
   echo "== Acceptance tests: $ACCEPT_CMD"
-  acc_out="$(eval "$ACCEPT_CMD" 2>&1)"
+  acc_out="$(run_test_cmd "$ACCEPT_CMD" 2>&1)"
   echo "$acc_out"
   echo "== Unit tests: $UNIT_CMD"
-  unit_out="$(eval "$UNIT_CMD" 2>&1)"
+  unit_out="$(run_test_cmd "$UNIT_CMD" 2>&1)"
   echo "$unit_out"
   echo "== Results"
   acc_failing="$(echo "$acc_out" | grep -Eo "$FAIL_PATTERN" | sed -E "s/$FAIL_PATTERN/\2/" | sort -u)"
@@ -140,8 +163,8 @@ run_all() {
       echo "ACCEPT_RESULT PASS $t"
     fi
   done
-  echo "UNIT_SUMMARY $(echo "$unit_out" | grep -E '^(OK|FAILED)' | tail -1)"
-  unit_failing="$(echo "$unit_out" | grep -Eo "$FAIL_PATTERN" | sed -E "s/$FAIL_PATTERN/\2/" | sort -u)"
+  echo "UNIT_SUMMARY $(echo "$unit_out" | grep -Eo -- "$UNIT_SUMMARY" | tail -1)"
+  unit_failing="$(echo "$unit_out" | grep -Eo "$UNIT_FAIL_PATTERN" | sed -E "s/$UNIT_FAIL_PATTERN/\2/" | sort -u)"
   for t in $unit_failing; do echo "UNIT_FAIL $t"; done
   echo "RUN_DONE"
 }
@@ -190,7 +213,7 @@ handoff() {
 }
 
 cmd_handoffs() {
-  local files out n tool
+  local files out n tool deps
   lines="$(changed_lines)"
   files="$(code_files | grep -E "$LINT_FILES" || true)"
   files="$(for f in $files; do [ -f "$f" ] && echo "$f"; done)"
@@ -219,7 +242,12 @@ cmd_handoffs() {
   fi
   handoff "API-Agent" "$API_PATTERN" "flags, endpoints, or env vars"
   handoff "Docs-Agent" "$DOCS_PATTERN" "user-visible flags, endpoints, output, or exit codes"
-  handoff "Security-Agent" "$SECURITY_PATTERN" "input handling, files, network, SQL, or credentials"
+  deps="$(code_files | grep -E '(^|/)(package\.json|package-lock\.json|requirements[^/]*\.txt)$' | tr '\n' ' ' || true)"
+  if [ -n "$deps" ]; then
+    echo "HANDOFF Security-Agent: needed | new packages in ${deps% }"
+  else
+    handoff "Security-Agent" "$SECURITY_PATTERN" "input handling, files, network, SQL, or credentials"
+  fi
   echo "HANDOFF Review-Agent: needed | every change gets a review"
   echo "HANDOFFS_DONE"
 }

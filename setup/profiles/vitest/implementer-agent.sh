@@ -1,0 +1,10 @@
+# Profile: Vitest, from .agents/setup/profiles/vitest/.
+ACCEPT_CMD='npx vitest run --reporter=verbose acceptance'
+RAN_PATTERN='^ +[^ A-Za-z0-9]+ .* > ([A-Za-z_][A-Za-z0-9_]*)( [0-9]+m?s)?$'
+FAIL_PATTERN='^ +(×) .* > ([A-Za-z_][A-Za-z0-9_]*)( [0-9]+m?s)?$'
+PASS_LINE='✓'
+FAIL_LINE='×'
+UNIT_CMD='npx vitest run --reporter=verbose tests'
+UNIT_FAIL_PATTERN='^ +(×) .* > ([A-Za-z_][A-Za-z0-9_]*)( [0-9]+m?s)?$'
+UNIT_SUMMARY='Tests +[0-9]+ .*\([0-9]+\)'
+PREPARE_CMD='cp -al "$REPO_DIR/node_modules" . 2>/dev/null || { rm -rf node_modules; cp -a "$REPO_DIR/node_modules" . 2>/dev/null; } || npm ci'
