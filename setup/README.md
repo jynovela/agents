@@ -66,6 +66,8 @@ untested.
    the pre-commit hook and in CI, and the "Scan secrets" command in
    `AGENTS.md`. The role check scripts also use gitleaks when it's on the
    `PATH`.
+   Its "Dependabot" section covers the `.github/dependabot.yml` that
+   `install.sh` writes, and the two repository settings you turn on.
 7. **A gate on API changes, if the project has an HTTP API.** Follow
    [api.md](api.md): a check that fails on any spec change that
    isn't additive until you approve it in `.api/approved.md`, Spectral style

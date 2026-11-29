@@ -123,6 +123,51 @@ same. Both need network access to look up advisories. The Security-Agent runs
 this command when it's set, and checks new package names by eye when it
 isn't.
 
+## Dependabot
+
+`install.sh` writes `.github/dependabot.yml` with
+`.agents/setup/dependabot.sh`. It finds each package ecosystem in the project
+root (npm, bun, pip, uv, Go, Cargo, Bundler, Composer, Maven, Gradle,
+Docker) and always adds `github-actions`. It never overwrites a file the
+project already had: it prints an `ADD BY HAND` block for each missing
+ecosystem instead. Run it again after the project gets its first package
+file, or install again: it adds the new ecosystem to a file it wrote.
+
+What the file asks for:
+
+- **Security updates** open as soon as an advisory has a fix, whatever the
+  schedule, one pull request per ecosystem.
+- **Version updates** stay quiet, so they don't fill the ticket pipeline
+  with merges and conflicts: once a month, at most 2 open per ecosystem,
+  minor and patch updates in one pull request, and a version only after it
+  has been out for 7 days. Major updates come one at a time.
+- **Lint tools** (eslint, prettier, ruff, and similar) come in their own
+  pull request. A lint tool change is a guarded change, so the lint guard
+  fails on it in CI until the person approves it (see "Approving guarded
+  changes" in `.agents/setup/lint.md`). Updates to `github-actions` touch
+  `.github/workflows/`, which is guarded too. The other pull requests pass
+  the guards.
+
+To turn version updates off and keep security updates, set
+`open-pull-requests-limit: 0` in an entry.
+
+The file alone does nothing until the repository has Dependabot alerts and
+security updates turned on. Those are repository settings. Agents never
+change them: the person does, once per repository, in the project folder:
+
+```sh
+gh api -X PUT "repos/{owner}/{repo}/vulnerability-alerts"
+gh api -X PUT "repos/{owner}/{repo}/automated-security-fixes"
+```
+
+`gh` fills in `{owner}` and `{repo}` from the folder's GitHub remote. Without
+`gh`, open `https://github.com/<owner>/<repo>/settings/security_analysis`
+and turn on **Dependabot alerts** and **Dependabot security updates**.
+
+Dependabot pull requests can't read the repository's Actions secrets. If a
+CI step needs one, it fails on those pull requests: add the secret under
+**Settings**, then **Secrets and variables**, then **Dependabot** too.
+
 ## When the scanner finds a secret
 
 1. **Rotate it first.** Revoke the key where it was issued and make a new
