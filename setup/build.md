@@ -78,6 +78,24 @@ Vercel and Supabase docs when you set them up.
 Supabase also has database branching, which makes a database per preview. It
 may need a paid plan; start with two projects.
 
+### The conflict: agents commit to `main`, and Vercel deploys `main`
+
+"Agents never push to production" and "Vercel deploys the production branch,
+`main` by default" can't both hold when agents commit to `main` (path b in
+`INSTALL.md`, "Who holds git"). Every agent commit would then go live. Pick
+one of these, and decide before you attach a custom domain:
+
+- **A separate production branch.** Set Vercel's production branch to
+  `production`. Agents commit to `main`, which Vercel builds as previews. A
+  person releases by merging `main` into `production`, and only a person can
+  push to `production`.
+- **Owner-merged releases.** Keep `main` as the production branch, and
+  protect it so only a person can merge into it. Agents commit to other
+  branches and never to `main`.
+
+Until you decide, attach no custom domain and set no production variables.
+`.agents/setup/accounts.md` shows the Vercel screens for both.
+
 ## 3. Fence off production
 
 Four layers, strongest first. Only the first two stop a deploy; the other two

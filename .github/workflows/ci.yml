@@ -25,5 +25,13 @@ jobs:
         run: tests/local-settings.sh
       - name: Checks read each test runner's output
         run: tests/checks.sh
+      - name: Key checks catch a bad setup and never print a secret
+        run: tests/env-probe.sh
+      - name: doctor --fresh catches warm-only commands
+        run: tests/fresh.sh
+      - name: A fresh clone turns hooks on before it runs
+        run: tests/session.sh
+      - name: Guarded changes pass only with an approval
+        run: tests/guard.sh
       - name: Sample app builds
         run: examples/sample-app/setup.sh "$RUNNER_TEMP/itemctl-test"

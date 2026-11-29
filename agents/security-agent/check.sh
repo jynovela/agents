@@ -163,11 +163,13 @@ else
 fi
 
 echo "== Risky lines are accounted for"
+# Paths such as src/app/api/[...path]/route.ts hold regex characters; match them literally.
+rx_escape() { printf '%s' "$1" | sed 's/[][\\.*^$+?(){}|/]/\\&/g'; }
 risky="$(printf '%s\n' "$diff_out" | sed -n '/^== Risky lines/,$p' | grep -E '^[^ =]+:[0-9]+ \[' || true)"
 while IFS= read -r r; do
   [ -n "$r" ] || continue
   loc="${r%% *}"
-  entry="$(printf '%s\n' "$risky_sec" | grep -E "^ *- *$loc[^0-9]" | head -1)"
+  entry="$(printf '%s\n' "$risky_sec" | grep -E "^ *- *$(rx_escape "$loc")[^0-9]" | head -1)"
   if [ -z "$entry" ]; then
     say_fail "risky line $loc isn't under \"Risky lines:\""
     continue
@@ -209,7 +211,7 @@ while IFS= read -r line; do
   fid="$(echo "$line" | sed -nE 's/^ *- *(F[0-9]+) *\|.*/\1/p')"
   floc="$(field "$line" 4)"
   [ -n "$fid" ] && [ -n "$floc" ] || continue
-  entry="$(printf '%s\n' "$risky_sec" | grep -E "^ *- *$floc[^0-9]" | head -1)"
+  entry="$(printf '%s\n' "$risky_sec" | grep -E "^ *- *$(rx_escape "$floc")[^0-9]" | head -1)"
   if [ -n "$entry" ] && ! echo "$entry" | grep -Eq -- "-> *$fid([^0-9]|$)"; then
     say_fail "$fid is at $floc, but that risky line doesn't point to $fid"
   fi

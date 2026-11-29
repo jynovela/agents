@@ -80,7 +80,7 @@ items() { section "$1" | grep -E '^- ' | grep -vE '^- None' || true; }
 
 check_headings "$report" "### Implementer-Agent report" "Ticket:" "Branch:" \
   "Stopped:" "Criteria:" "Plan:" "Files changed:" "Unit tests:" \
-  "Failing tests (not fixed):" "Needs approval:" "Handoffs:" \
+  "Failing tests (not fixed):" "Test defects:" "Needs approval:" "Handoffs:" \
   "Security flags:" "Runs:" "Verify:"
 [ -f "$report" ] || finish implementer-agent
 
@@ -308,6 +308,22 @@ if [ "$stopped" = "None" ] && ! echo "$unit_line" | grep -qF -- "$unit_now"; the
 else
   echo "OK: $unit_now"
 fi
+
+echo "== Test defects"
+# A flagged test goes back to Test-Agent, so it must fail now and say why.
+hits=0
+while IFS= read -r l; do
+  [ -n "$l" ] || continue
+  c="$(echo "$l" | sed -nE 's/^- (C[0-9]+) *\| *test: *[^ |]+ *\| *test expects: *`[^`]+` *\| *criterion needs: *`[^`]+` *\| *evidence: *[^ ]+:[0-9]+ *`.+`.*/\1/p')"
+  if [ -z "$c" ]; then
+    say_fail "test defect line needs \"- C<n> | test: <name> | test expects: \`...\` | criterion needs: \`...\` | evidence: <log>:<line> \`...\`\": ${l:0:70}"
+    hits=$((hits + 1))
+  elif ! echo "$claims" | grep -E "^- $c:" | grep -q 'after: *FAIL'; then
+    say_fail "$c is listed under \"Test defects:\", but its criterion line doesn't say \"after: FAIL\""
+    hits=$((hits + 1))
+  fi
+done <<< "$(items "Test defects:")"
+[ "$hits" -eq 0 ] && echo "OK."
 
 echo "== Retry cap"
 runs="$(ls "$LOG_DIR"/run-*.log 2>/dev/null | wc -l | tr -d ' ')"
