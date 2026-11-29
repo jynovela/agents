@@ -269,7 +269,7 @@ chmod +x "$tmp/bin/bws"
 
 run_pull() {
   local name="$1"; shift
-  rm -f "$project/.env.local"
+  [ "${KEEP_ENV:-}" = 1 ] || rm -f "$project/.env.local"
   out="$(cd "$project" && env BWS_ACCESS_TOKEN="0.fake-id.$BW_SECRET:$BW_KEY" BWS_BIN="$tmp/bin/bws" "$@" dev/pull-secrets.sh 2>&1)"
   rc=$?
   { echo "### run: $name"; echo "$out"; } >> "$outputs"
@@ -277,12 +277,39 @@ run_pull() {
 
 run_pull pull-good
 mode="$(ls -l "$project/.env.local" 2> /dev/null | cut -c1-10)"
-if [ "$rc" -eq 0 ] && [ "$(grep -c . "$project/.env.local" 2> /dev/null)" = 2 ] && [ "$mode" = "-rw-------" ] \
+if [ "$rc" -eq 0 ] && [ "$(grep -c '^[A-Z_]*=' "$project/.env.local" 2> /dev/null)" = 2 ] && [ "$mode" = "-rw-------" ] \
    && echo "$out" | grep -q '^  STRIPE_SECRET_KEY$'; then
   ok "pull-secrets writes .env.local (2 variables, mode 600) and lists names"
 else
   say_fail "pull-secrets should write 2 variables with mode 600 (exit $rc, mode $mode):"; show
 fi
+
+# Run again with nothing new: the file must not be touched, because a dev
+# server that watches .env.local reloads on every write.
+env_file="$project/.env.local"
+touch -t 200001010000 "$env_file" "$tmp/old-stamp"
+inode1="$(ls -i "$env_file" | awk '{print $1}')"
+KEEP_ENV=1 run_pull pull-again
+inode2="$(ls -i "$env_file" | awk '{print $1}')"
+if [ "$rc" -eq 0 ] && [ "$inode1" = "$inode2" ] && [ -z "$(find "$env_file" -newer "$tmp/old-stamp")" ]; then
+  ok "pull-secrets leaves .env.local untouched when nothing changed"
+else
+  say_fail "pull-secrets rewrote .env.local with the same content (exit $rc, inode $inode1 -> $inode2):"; show
+fi
+
+# Local lines stay, in place. An outside line that sets a managed name is
+# dropped, so each name is set once.
+{ echo "BEFORE=1"; cat "$env_file"; echo "OTHER=keep"; echo "STRIPE_SECRET_KEY=old-local"; } > "$env_file.x"
+mv "$env_file.x" "$env_file"
+KEEP_ENV=1 run_pull pull-local
+names_in_order="$(grep -oE '^[A-Z_]+=' "$env_file" | tr -d '=' | tr '\n' ' ')"
+if [ "$rc" -eq 0 ] && [ "$names_in_order" = "BEFORE STRIPE_SECRET_KEY RESEND_API_KEY OTHER " ] \
+   && ! grep -q 'old-local' "$env_file"; then
+  ok "pull-secrets keeps local lines in place and replaces only its block"
+else
+  say_fail "pull-secrets should keep BEFORE and OTHER, replace its block in place, and drop the old STRIPE_SECRET_KEY (got: $names_in_order):"; show
+fi
+
 run_pull pull-zero FAKE_BWS=zero
 if [ "$rc" -ne 0 ] && echo "$out" | grep -q '0 secrets' && [ ! -f "$project/.env.local" ]; then
   ok "pull-secrets fails on 0 secrets and writes no file"
