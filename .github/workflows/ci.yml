@@ -41,5 +41,7 @@ jobs:
         run: tests/paths.sh
       - name: install.sh writes dependabot.yml and keeps the project's own
         run: tests/dependabot.sh
+      - name: Update keeps tailored commands
+        run: tests/keep-tailored.sh
       - name: Sample app builds
         run: examples/sample-app/setup.sh "$RUNNER_TEMP/itemctl-test"

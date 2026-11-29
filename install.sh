@@ -83,6 +83,38 @@ done
 update=0
 [ -d "$target/.agents/skills" ] && update=1
 
+# A block of commands the project changed under a TAILOR comment in an
+# installed SKILL.md is carried into the new SKILL.md. When the new version no
+# longer has that comment, nothing is installed, so no change is lost
+# silently. KEEP_TAILORED=0 replaces every block with the library's.
+kept_dir="$(mktemp -d)"
+trap 'rm -rf "$kept_dir"' EXIT
+if [ "$update" -eq 1 ] && [ "${KEEP_TAILORED:-1}" != 0 ]; then
+  base_commit="$(sed -n 's/^Agents library commit: \([0-9a-f]\{40\}\).*/\1/p' "$target/.agents/VERSION" 2>/dev/null | head -n 1 || true)"
+  lost=0
+  for name in "$@"; do
+    old="$target/.agents/skills/$name/SKILL.md"
+    [ -f "$old" ] || continue
+    src="$(source_of "$name")"
+    : > "$kept_dir/$name.base"
+    if [ -n "$base_commit" ]; then
+      git -C "$here" show "$base_commit:${src#"$here"/}/SKILL.md" > "$kept_dir/$name.base" 2>/dev/null || : > "$kept_dir/$name.base"
+    fi
+    if awk -f "$here/setup/keep-tailored.awk" "$old" "$kept_dir/$name.base" "$src/SKILL.md" \
+         > "$kept_dir/$name.md" 2> "$kept_dir/$name.log"; then
+      sed "s/^KEPT: /Kept your block in .agents\/skills\/$name\/SKILL.md: /" "$kept_dir/$name.log"
+    else
+      lost=1
+      echo "STOP: .agents/skills/$name/SKILL.md has a block you changed under a TAILOR comment that the new version no longer has:" >&2
+      sed -n 's/^LOST: /  /p' "$kept_dir/$name.log" >&2
+    fi
+  done
+  if [ "$lost" -eq 1 ]; then
+    echo "Nothing was installed. Copy those blocks somewhere safe, then run again with KEEP_TAILORED=0 and put your commands into the new version by hand." >&2
+    exit 1
+  fi
+fi
+
 # .agents/local/ holds the project's own settings. It is created once and
 # never changed here, so an update keeps them.
 mkdir -p "$target/.agents/local"
@@ -104,7 +136,11 @@ for name in "$@"; do
   dest="$target/.agents/skills/$name"
   rm -rf "$dest"
   mkdir -p "$dest"
-  cp "$src/SKILL.md" "$dest/SKILL.md"
+  if [ -s "$kept_dir/$name.md" ]; then
+    cp "$kept_dir/$name.md" "$dest/SKILL.md"
+  else
+    cp "$src/SKILL.md" "$dest/SKILL.md"
+  fi
   cp "$src/agent.yaml" "$dest/agent.yaml"
   if [ -f "$src/check.sh" ]; then
     cp "$src/check.sh" "$dest/check.sh"
@@ -252,8 +288,9 @@ fi
 if [ "$update" -eq 1 ]; then
   echo
   echo "This was an update. Settings in .agents/local/ were kept."
-  echo "Text you changed inside .agents/skills/ or .claude/agents/ was replaced."
-  echo "Run \"git diff .agents .claude\" to see it, and put back what you need."
+  echo "Blocks you changed under a TAILOR comment in a SKILL.md were kept (listed above)."
+  echo "Any other text you changed inside .agents/skills/ or .claude/agents/ was replaced."
+  echo "Run \"git diff .agents .claude\" to see it."
 fi
 
 echo
