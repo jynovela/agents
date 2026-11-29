@@ -157,7 +157,7 @@ run_all() {
   echo "== Results"
   acc_failing="$(echo "$acc_out" | grep -Eo "$FAIL_PATTERN" | sed -E "s/$FAIL_PATTERN/\2/" | sort -u)"
   for t in $(echo "$acc_out" | grep -Eo "$RAN_PATTERN" | sed -E "s/$RAN_PATTERN/\1/" | sort -u); do
-    if echo "$acc_failing" | grep -qx "$t"; then
+    if echo "$acc_failing" | grep -Fqx -- "$t"; then
       echo "ACCEPT_RESULT FAIL $t"
     else
       echo "ACCEPT_RESULT PASS $t"

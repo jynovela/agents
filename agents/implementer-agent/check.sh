@@ -195,7 +195,7 @@ for f in $deps; do
       if [ "$mode" = lock ]; then
         pkg="$(dirname "$f")/package.json"
         pkg="${pkg#./}"
-        echo "$code" | grep -qx -- "$pkg" \
+        echo "$code" | grep -Fqx -- "$pkg" \
           || dep_fail "$f changed, but $pkg adds no package. The lockfile may change only with a new package."
       fi
       while IFS= read -r l; do
@@ -219,7 +219,7 @@ for f in $deps; do
           -*|[[:space:]]*-*) dep_fail "$f adds an option line: $l. List it under \"Needs approval\"."; continue ;;
         esac
         name="$(echo "$l" | sed -E 's/^[[:space:]]*([A-Za-z0-9._-]+).*/\1/' | tr 'A-Z_.' 'a-z--')"
-        if echo "$names" | grep -qx -- "$name"; then
+        if echo "$names" | grep -Fqx -- "$name"; then
           dep_fail "$f already lists $name. Changing a package's version needs approval."
         else
           echo "  $f adds $l"
@@ -388,7 +388,7 @@ while IFS= read -r line; do
   text="$(sed -n "${n}p" "$log")"
   if ! echo "$text" | grep -qF -- "$quote"; then
     say_fail "$id quote isn't on $log line $n. That line is: ${text:0:80}"
-  elif ! echo "$text" | grep -qw -- "$t"; then
+  elif ! echo "$text" | grep -Fqw -- "$t"; then
     say_fail "$id cites $log line $n, which isn't the result line of $t"
   elif [ "$ha" = PASS ] && ! echo "$text" | grep -Eq -- "$PASS_LINE"; then
     say_fail "$id says PASS, but $log line $n doesn't match PASS_LINE ($PASS_LINE)"
@@ -402,15 +402,15 @@ done <<< "$claims"
 echo "== Regressions not named in the report"
 hits=0
 for l in $(echo "$after" | grep '^ACCEPT_RESULT FAIL ' | awk '{print $3}'); do
-  echo " $cited " | grep -q " $l " && continue
+  echo " $cited " | grep -qF -- " $l " && continue
   if [ "$(result_of "$before" "$l")" = PASS ]; then
-    grep -w -- "$l" "$report" | grep -qi regression \
+    grep -Fw -- "$l" "$report" | grep -qi regression \
       || { say_fail "acceptance test $l passed on HEAD and fails now. Name it with \"Regression:\" in the report."; hits=$((hits + 1)); }
   fi
 done
 for l in $(echo "$after" | sed -n 's/^UNIT_FAIL //p'); do
-  echo "$before" | grep -qx "UNIT_FAIL $l" && continue
-  grep -w -- "$l" "$report" | grep -qi regression \
+  echo "$before" | grep -Fqx -- "UNIT_FAIL $l" && continue
+  grep -Fw -- "$l" "$report" | grep -qi regression \
     || { say_fail "unit test $l passed on HEAD and fails now. Name it with \"Regression:\" in the report."; hits=$((hits + 1)); }
 done
 [ "$hits" -eq 0 ] && echo "None."
@@ -433,7 +433,7 @@ while IFS= read -r l; do
   if [ -z "$c" ]; then
     say_fail "test defect line needs \"- C<n> | test: <name> | test expects: \`...\` | criterion needs: \`...\` | evidence: <log>:<line> \`...\`\": ${l:0:70}"
     hits=$((hits + 1))
-  elif ! echo "$claims" | grep -E "^- $c:" | grep -q 'after: *FAIL'; then
+  elif ! echo "$claims" | grep -E "^- $(rx_escape "$c"):" | grep -q 'after: *FAIL'; then
     say_fail "$c is listed under \"Test defects:\", but its criterion line doesn't say \"after: FAIL\""
     hits=$((hits + 1))
   fi
@@ -472,8 +472,8 @@ if ! echo "$out" | tail -1 | grep -q '^HANDOFFS_DONE$'; then
 fi
 handoffs="$(section "Handoffs:")"
 for agent in Lint-Agent API-Agent Docs-Agent Security-Agent Review-Agent; do
-  want="$(echo "$out" | sed -nE "s/^HANDOFF $agent: (not needed|needed).*/\1/p" | head -1)"
-  got="$(echo "$handoffs" | sed -nE "s/^- $agent: (not needed|needed).*/\1/p" | head -1)"
+  want="$(echo "$out" | sed -nE "s/^HANDOFF $(rx_escape "$agent"): (not needed|needed).*/\1/p" | head -1)"
+  got="$(echo "$handoffs" | sed -nE "s/^- $(rx_escape "$agent"): (not needed|needed).*/\1/p" | head -1)"
   if [ -z "$got" ]; then
     say_fail "\"Handoffs:\" has no \"- $agent: needed | ...\" or \"- $agent: not needed | ...\" line"
   elif [ -n "$want" ] && [ "$got" != "$want" ]; then

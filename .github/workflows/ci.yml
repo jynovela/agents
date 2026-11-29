@@ -33,5 +33,7 @@ jobs:
         run: tests/session.sh
       - name: Guarded changes pass only with an approval
         run: tests/guard.sh
+      - name: Checks match paths literally
+        run: tests/paths.sh
       - name: Sample app builds
         run: examples/sample-app/setup.sh "$RUNNER_TEMP/itemctl-test"
