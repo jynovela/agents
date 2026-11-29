@@ -213,6 +213,10 @@ The Dev environment section has no command to trigger a job.
   `(assumption)` at the end of its criterion.
 - Write criteria against the running app with real data. Never "given a
   mock" or "a fake list": use the seed data or say how to load the data.
+- A criterion about the tests themselves names this ticket's tests: "the
+  tests for this ticket pass with `<command> <this ticket's test file>`".
+  Never "the API test command passes": other tickets add failing tests to
+  the same folder first, by design.
 
 ### Ask first
 

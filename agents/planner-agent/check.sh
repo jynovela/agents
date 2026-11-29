@@ -127,6 +127,10 @@ for n in $drafts; do
         [ "$spans" -ge 2 ] || err "$id needs the action and the exact result in backticks (at least two), like a command and what it prints, a query and its value, or exit code \`1\`"
         plain="$(echo "$c" | sed 's/`[^`]*`//g')"
         echo "$c" | grep -Eiwq 'mock|mocked|mocks|fake|stub|stubbed' && err "$id uses a mock, fake, or stub; criteria run against the real app with real data"
+        if echo "$plain" | grep -Eiq 'test (command|suite|runner)|the tests|all tests|every test' \
+           && ! echo "$plain" | grep -Eiq 'this ticket|its own'; then
+          err "$id is about the test command or the whole suite; scope it to this ticket: \"the tests for this ticket pass with \`<command> <this ticket's test file>\`\""
+        fi
         word="$(echo "$plain" | grep -Eiwo "$VAGUE" | head -1 || true)"
         [ -n "$word" ] && err "$id uses the vague word \"$word\"; say exactly what is observed"
         if echo "$c" | grep -qi '(assumption)'; then

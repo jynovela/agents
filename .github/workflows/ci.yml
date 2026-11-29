@@ -33,6 +33,8 @@ jobs:
         run: tests/session.sh
       - name: Guarded changes pass only with an approval
         run: tests/guard.sh
+      - name: Tests stay on their own ticket's files
+        run: tests/own-tests.sh
       - name: Checks match paths literally
         run: tests/paths.sh
       - name: Sample app builds
