@@ -74,6 +74,13 @@ echo "ok: plain doctor.sh runs no commands"
 grep -q '^10\. \*\*Smoke ticket\.\*\*' "$root/INSTALL.md" || say_fail "INSTALL.md has no \"Smoke ticket\" step before the report"
 grep -q 'doctor.sh --fresh' "$root/INSTALL.md" || say_fail "INSTALL.md never runs doctor.sh --fresh"
 grep -q '^- C1:' "$root/setup/smoke-ticket.md" 2>/dev/null || say_fail "setup/smoke-ticket.md is missing or has no criteria"
+# The overnight build hit three things the first smoke ticket didn't cover:
+# a path with [id] in it, a page test after a reset on a reloading server,
+# and a second ticket's red tests next to the first one's.
+grep -qF '[id]' "$root/setup/smoke-ticket.md" || say_fail "the smoke ticket has no route under an [id] folder"
+grep -qi 'reset command, then opens' "$root/setup/smoke-ticket.md" || say_fail "the smoke ticket has no page test after a reset"
+grep -q '^## SMOKE-2' "$root/setup/smoke-ticket.md" || say_fail "the smoke ticket has no SMOKE-2"
+grep -q 'SMOKE-2' "$root/INSTALL.md" || say_fail "INSTALL.md doesn't run SMOKE-2"
 echo "ok: INSTALL.md has the smoke ticket"
 
 if [ "$fail" -ne 0 ]; then
