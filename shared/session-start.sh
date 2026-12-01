@@ -21,6 +21,10 @@ root="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "FAIL: this folder
 here="$(cd "$(dirname "$0")" && pwd)"
 cd "$root"
 
+# A session start in the event log (.runs/events.jsonl), so a retro can tell
+# a restarted session from idle time. Written only once a ticket has run here.
+if [ -f "$here/events.sh" ]; then . "$here/events.sh"; event session_start; fi
+
 if [ -f .githooks/pre-commit ]; then
   git config core.hooksPath .githooks
   echo "Turned on git hooks: core.hooksPath is .githooks."

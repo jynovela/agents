@@ -97,9 +97,45 @@ Then the script prints `DONE`, and you test.
 | `.runs/<id>/NN-<agent>.md` | Each agent's report, in order |
 | `.runs/<id>/NN-<agent>.check.txt` | The check's output for that step |
 | `.runs/<id>/state` | Where the run is. Delete `.runs/<id>` and the branch to start over |
+| `.runs/events.jsonl` | The event log, for all tickets in this checkout. See "Event log" below |
 | `.git/agents-results/` | Stored test results by tree hash, and `mismatches.log`. Delete it to forget them |
 
 `.runs/` and `agent-report.md` are kept out of git through `.git/info/exclude`.
+
+## Event log
+
+`ticket.sh` appends one JSON line per event to `.runs/events.jsonl`, so a
+script can rebuild what happened to each ticket, in order and with times,
+even when nobody saw the `NEXT:`, `ASK:` or `DONE:` line (a run in the
+background, or output piped through `tail`). It's one file for every ticket
+in the checkout. To merge checkouts, sort their lines by `t`. The retro reads
+it, and so can a person with `jq`.
+
+Every line has `v` (format version, 1), `t` (UTC time, to the second),
+`ticket`, `type`, `checkout` (the checkout folder's name), `head` (short
+commit) and `pid`. The types and their extra fields:
+
+| Type | Written when | Extra fields |
+| ---- | ------------ | ------------ |
+| `start` | A ticket starts | `base`, `branch`, `queue` |
+| `next` | `NEXT:` is printed for a step | `agent`, `mode`, `try`, `step` |
+| `ask` | `ASK:` is printed | `reason`, cut to 300 characters |
+| `resume` | A decision is recorded | `standing` (the class, or empty). Never the decision text, which can hold the person's words |
+| `check_start`, `check_end` | `ticket.sh` runs a step's check | `agent`, `label`, and on the end line `exit` and `seconds` |
+| `fail_try` | A step failed its check | `agent`, `label`, `tries`, `max` |
+| `commit` | A step's change is committed | `agent`, `label`, `commit` |
+| `return` | The work goes back | `agent`, `returns`, `to`, `reason` |
+| `done` | `DONE:` is printed | `flags` (how many) |
+| `check_run_start`, `check_run_end` | Any agent's `check.sh` runs, from `ticket.sh` or by the agent | `agent`, `caller` (`ticket.sh` or `agent`), `mode` (`full` or `static`), and on the end line `exit`, `seconds` and `verdict` (`passed`, `failed` or `error`) |
+| `session_start` | The SessionStart hook runs `session-start.sh` | None. Tells a restarted session apart from idle time |
+
+A `check_run_start` with no `check_run_end` means the run was cut off or
+killed. Re-printing the same `NEXT:` or `ASK:` (`ticket.sh next`) writes no
+new line.
+
+Lines are written only in a checkout that has a `.runs/` folder, which
+`ticket.sh start` makes. Writing a line never fails a step. Set
+`AGENTS_EVENTS=0` in the environment to turn the log off.
 
 ## Run it
 
