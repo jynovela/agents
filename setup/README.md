@@ -85,6 +85,9 @@ untested.
    one state, a preview-only switch that fakes slow or failing requests, and
    a hidden page with every shared component. Fill in "Test accounts",
    "Simulate switch", and "Components page" in `AGENTS.md`.
+10. **Optional: build records for retros.** Follow [retro.md](retro.md) to
+    copy each ticket's records out of the checkout, with secrets removed,
+    so a retro can look back at where the time went. Off by default.
 
 ## Commit the setup yourself
 

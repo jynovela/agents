@@ -162,6 +162,22 @@ EOF_LABELS
   rm -rf "$(dirname "$clone")"
 fi
 
+# The optional retro capture (.agents/setup/retro.md): when it's turned on,
+# check now what it needs, not at the first DONE.
+retro_cmd="$( (RETRO_CAPTURE_CMD=""; [ -f .agents/local/ticket.sh ] && . .agents/local/ticket.sh >/dev/null 2>&1; printf '%s' "$RETRO_CAPTURE_CMD") )"
+if [ -n "$retro_cmd" ]; then
+  echo "== Retro capture"
+  case "$retro_cmd" in
+    .agents/shared/retro-capture.sh*)
+      if retro_out="$(bash -c "$retro_cmd --check" 2>&1 < /dev/null)"; then
+        echo "$retro_out" | grep '^CAPTURE READY'
+      else
+        say_fail "RETRO_CAPTURE_CMD is set, but the capture can't run: $(echo "$retro_out" | sed -n 's/^CAPTURE FAILED: //p' | head -n 1). See .agents/setup/retro.md."
+      fi ;;
+    *) echo "WARN: RETRO_CAPTURE_CMD runs a command other than .agents/shared/retro-capture.sh, so doctor can't check it: $retro_cmd" ;;
+  esac
+fi
+
 if [ "$fail" -ne 0 ]; then
   echo "RESULT: FAIL"
   exit 1

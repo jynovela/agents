@@ -1,0 +1,86 @@
+# Retros: build records (optional)
+
+A retro looks back at how tickets were built: where the time went, how often
+work came back from review, and how long tickets waited for you. It needs
+records. This guide turns on the capture that keeps them. It's off by
+default, and a project that never turns it on sees no change except the
+event log.
+
+## What is always on
+
+`ticket.sh` writes one line per step to `.runs/events.jsonl`: each start,
+check, ASK, resume, return and DONE, with the time. See "Event log" in
+`.agents/flow/pipeline.md`. It stays in the checkout, out of git, and costs a
+few lines per step. Set `AGENTS_EVENTS=0` to turn it off.
+
+## Turn on the capture
+
+`.runs/` and the Claude Code transcripts live only on the machine that ran
+the ticket. A cloud container reset loses them. The capture copies them to a
+records folder after every DONE and every ASK, with secrets removed.
+
+1. Install `python3` (3.9 or later) and `gitleaks`. The session-start script
+   installs gitleaks. See `.agents/setup/security.md`.
+2. Pick a records folder **outside every git repository**, for example
+   `$HOME/build-records`, or a project-files folder that all your lanes can
+   write. The capture refuses a folder inside a repo, so records can't be
+   committed.
+3. In `.agents/local/ticket.sh`, add:
+
+   ```bash
+   RETRO_CAPTURE_CMD='.agents/shared/retro-capture.sh --dest "$HOME/build-records"'
+   ```
+
+   With parallel lanes, give each one a name: add `--lane lane1`.
+4. Run `.agents/shared/doctor.sh`. It prints `CAPTURE READY`, or says what's
+   missing.
+5. Commit the settings file with an approval file. `.agents/local/` is
+   guarded, so an agent can't loosen the capture later. See "Approving
+   guarded changes" in `.agents/setup/lint.md`.
+
+Each capture takes about 10 to 80 seconds and no model tokens. `ticket.sh`
+waits for it, prints one line, and goes on. A failed capture prints
+`CAPTURE FAILED:` and never changes the ticket's outcome. The output is in
+`.runs/<id>/capture.txt`, and each run's cost is in
+`<records>/capture-log.tsv`.
+
+Your coordinator's safety check may stop the first capture and ask you,
+because the capture reads `.env` files and copies transcripts. Approve it
+once per lane.
+
+## What it copies
+
+- `.runs/` from each checkout, with the original file times, and the git
+  reflog and log.
+- The Claude Code transcripts of the sessions that worked in the checkout:
+  those whose transcript names the checkout's path, with their subagents. A
+  session that started in a parent folder and changed into the checkout
+  counts. Transcripts of your other projects are never copied.
+- Those sessions' background command output, when Claude Code kept it in
+  its temp folder. That location isn't documented, so it's skipped when
+  it's missing.
+
+Hermes transcripts aren't copied yet. Hermes runs still get their full
+ticket timeline from the event log.
+
+## Who may read the records
+
+The capture removes secrets in four layers: values from the checkout's
+`.env*` files, secret-named environment variables, everything gitleaks
+finds, and then a second gitleaks scan that must come back clean, or nothing
+is copied. Still:
+
+- A secret that matches no pattern, such as a short password, can get
+  through. Only people who may already read the project's `.env` may read
+  the records folder.
+- Personal data that an agent saw in command output, such as names and
+  emails in test data, isn't removed. A project with real user data runs the
+  capture only where there is no real data.
+- The records grow with every capture. Delete old ones by hand. Claude Code
+  also deletes old transcripts on its own after a while, so capture before
+  that if you want them.
+
+## Turn it off
+
+Remove the `RETRO_CAPTURE_CMD` line from `.agents/local/ticket.sh`. The
+records folder stays until you delete it.
