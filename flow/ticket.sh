@@ -57,7 +57,13 @@ SEED_FILES='(^|/)seed[^/]*\.sql$'
 # in this script. install.sh never changes that file.
 if [ -f .agents/local/ticket.sh ]; then . .agents/local/ticket.sh; fi
 
-die() { echo "ASK: $*"; exit 2; }
+# The event log, .runs/events.jsonl: one JSON line per step, check, ASK,
+# resume, return and DONE. See "Event log" in .agents/flow/pipeline.md.
+if [ -f .agents/shared/events.sh ]; then . .agents/shared/events.sh; else event() { return 0; }; fi
+# Check scripts log their runs too, and this tells them ticket.sh ran them.
+export AGENTS_CALLER=ticket.sh
+
+die() { event ask reason="$(printf '%s' "$*" | cut -c1-300)"; echo "ASK: $*"; exit 2; }
 
 # --- state: one "key=value" per line in .runs/<id>/state ---------------------
 id=""
@@ -129,17 +135,22 @@ prompt_for() {
   esac
 }
 
+# Set reprint=1 before a call that only shows the same NEXT, ASK or DONE
+# again, so the event log doesn't count it twice.
+reprint=""
 print_next() {
   local queue step agent mode out
   out="agent-report.md"
   queue="$(get queue)"
   if [ -n "$(get ask)" ]; then
+    [ -n "$reprint" ] || event ask reason="$(get ask | cut -c1-300)"
     echo "ASK: $(get ask)"
     echo "Reports and check output are in .runs/$id/."
     echo "When the person answers, run: .agents/flow/ticket.sh resume --decision \"<their answer, in their words>\""
     return
   fi
   if [ -z "$queue" ]; then
+    [ -n "$reprint" ] || event done flags="$(get flags | tr ';' '\n' | grep -c . || true)"
     echo "DONE: ticket $id is on branch $(get branch), ready for the person to test."
     echo "Reports: .runs/$id/"
     if [ -n "$(get flags)" ]; then
@@ -157,6 +168,7 @@ print_next() {
   agent="${step%%:*}"
   mode=""
   case "$step" in *:*) mode="${step#*:}" ;; esac
+  [ -n "$reprint" ] || event next agent="$agent" mode="$mode" try="$(( $(get tries) + 1 ))" step="$(( $(get count) + 1 ))"
   echo "NEXT: $agent"
   [ -n "$mode" ] && echo "MODE: $mode"
   decision="$(get decision)"
@@ -210,6 +222,7 @@ archive_implementer_logs() {
 # and does what the class allows. Refuses, and keeps the ASK, on anything else.
 standing_refuse() {
   echo "resume --standing $standing refused: $*"
+  reprint=1
   print_next
   exit 2
 }
@@ -312,6 +325,7 @@ if [ "$cmd" = "start" ]; then
     shift
   done
   [ -n "$id" ] || die "give a ticket id: .agents/flow/ticket.sh start <ticket-id>"
+  EVENT_TICKET="$id"
   case "$id" in *[!A-Za-z0-9._-]*) die "the ticket id may hold only letters, digits, dots, dashes, and underscores." ;; esac
 
   missing=""
@@ -364,6 +378,7 @@ if [ "$cmd" = "start" ]; then
   put flags ""
   put ask ""
   archive_implementer_logs
+  event start base="$base" branch="$branch" queue="$queue"
   echo "Started ticket $id on branch $branch."
   print_next
   exit 0
@@ -372,7 +387,7 @@ fi
 load
 
 case "$cmd" in
-  next) print_next; exit 0 ;;
+  next) reprint=1; print_next; exit 0 ;;
   status)
     echo "Ticket: $id"
     echo "Branch: $(get branch)"
@@ -395,11 +410,13 @@ case "$cmd" in
     text="$(printf '%s' "$text" | tr '\n\r' '  ' | sed 's/^ *//; s/ *$//')"
     if [ -z "$(get ask)" ]; then
       echo "There is no ASK to resume on ticket $id."
+      reprint=1
       print_next
       exit 1
     fi
     if [ -z "$text" ]; then
       echo "resume needs the person's answer, in their words: .agents/flow/ticket.sh resume --decision \"<their answer>\""
+      reprint=1
       print_next
       exit 2
     fi
@@ -418,6 +435,8 @@ case "$cmd" in
     [ "$committed" -eq 1 ] || echo "Decision: $text" >> ".runs/$id/decisions.pending"
     put ask ""
     put tries 0
+    # Never the decision text: it can hold the person's own words.
+    event resume standing="$standing"
     echo "Recorded the decision in .runs/$id/decisions.md."
     print_next
     exit 0 ;;
@@ -426,9 +445,11 @@ case "$cmd" in
 esac
 
 # --- done: check, save, decide, commit ----------------------------------------
+reprint=1
 [ -z "$(get ask)" ] || { print_next; exit 0; }
 queue="$(get queue)"
 [ -n "$queue" ] || { print_next; exit 0; }
+reprint=""
 step="${queue%% *}"
 rest=""
 case "$queue" in *" "*) rest="${queue#* }" ;; esac
@@ -452,6 +473,7 @@ fail_try() {
   tries=$(( $(get tries) + 1 ))
   put tries "$tries"
   put last_check "$check_out"
+  event fail_try agent="$agent" label="$label" tries="$tries" max="$MAX_TRIES"
   if [ "$tries" -ge "$MAX_TRIES" ]; then
     put ask "$title failed its check $tries times in a row on ticket $id. Read $check_out."
   fi
@@ -466,6 +488,8 @@ if [ ! -f "$out" ]; then
 fi
 cp "$out" "$saved"
 
+check_t0="$(date +%s)"
+event check_start agent="$agent" label="$label"
 case "$agent" in
   api-agent)         "$skills/$agent/check.sh" "$out" "$base" "$mode" > "$check_out" 2>&1 ;;
   test-agent)        BASE="$base" FIX_TESTS="$(get defect_tests)" "$skills/$agent/check.sh" "$out" > "$check_out" 2>&1 ;;
@@ -473,7 +497,9 @@ case "$agent" in
   docs-agent|build-agent) "$skills/$agent/check.sh" "$out" > "$check_out" 2>&1 ;;
   *)                 "$skills/$agent/check.sh" "$out" "$base" > "$check_out" 2>&1 ;;
 esac
-[ "$?" -eq 0 ] || fail_try
+check_exit=$?
+event check_end agent="$agent" label="$label" exit="$check_exit" seconds="$(( $(date +%s) - check_t0 ))"
+[ "$check_exit" -eq 0 ] || fail_try
 
 # The check passed. Commit what the agent changed, through the project's hooks.
 if [ -n "$(git status --porcelain)" ]; then
@@ -486,6 +512,7 @@ if [ -n "$(git status --porcelain)" ]; then
 $(cat "$pending")"
   if git commit -q -m "$msg" >> "$check_out" 2>&1; then
     rm -f "$pending"
+    event commit agent="$agent" label="$label" commit="$(git rev-parse --short HEAD)"
     push_branch
   else
     git reset -q
@@ -581,6 +608,7 @@ fi
 if [ -n "$send_back" ]; then
   returns=$(( $(get returns) + 1 ))
   put returns "$returns"
+  event return agent="$agent" returns="$returns" to="$( [ -n "$defects" ] && echo test-agent || echo implementer-agent )" reason="$send_back"
   if [ "$returns" -gt "$MAX_RETURNS" ]; then
     # The return is queued but held: "resume" lets it go on once the person
     # says so.

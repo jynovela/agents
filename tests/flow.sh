@@ -19,7 +19,7 @@ new_project() {
   git -C "$p" init -q -b main
   cp "$root/flow/ticket.sh" "$p/.agents/flow/"
   mkdir -p "$p/.agents/shared"
-  cp "$root/shared/hooks-check.sh" "$root/shared/lib.sh" "$root/shared/loosen-check.sh" "$root/shared/approve.sh" "$p/.agents/shared/"
+  cp "$root/shared/hooks-check.sh" "$root/shared/lib.sh" "$root/shared/loosen-check.sh" "$root/shared/approve.sh" "$root/shared/events.sh" "$p/.agents/shared/"
   for a in api-agent test-agent implementer-agent lint-agent docs-agent review-agent security-agent; do
     mkdir -p "$p/.agents/skills/$a"
     echo "# $a" > "$p/.agents/skills/$a/SKILL.md"
@@ -345,6 +345,82 @@ agent 'Mode: Write' >/dev/null
 out="$(agent "$(echo "$IMPL_DEFECT" | sed 's/test_c1_x | before: FAIL | after: PASS/test_c1_x | before: FAIL | after: FAIL/')")"
 expect "unflagged fail" "ASK: Implementer-Agent couldn't make every acceptance test pass" "$out"
 echo "ok: test defect goes back to Test-Agent"
+
+# 5. The event log: one JSON line per event in .runs/events.jsonl, in order,
+# each with the fields the retro reads. A re-printed NEXT or ASK isn't logged
+# twice, and resume never logs the person's words.
+proj="$tmp/events"; new_project "$proj"
+# test-agent's check sources lib.sh, so its runs log themselves too.
+cat > "$proj/.agents/skills/test-agent/check.sh" <<'STUB'
+#!/usr/bin/env bash
+. "$(dirname "$0")/../../shared/lib.sh"
+[ "${FAIL_CHECK:-}" = "test-agent" ] && say_fail "stub"
+finish test-agent
+STUB
+git -C "$proj" add -A; git -C "$proj" commit -q -m "lib stub"
+t start ITEM-9 >/dev/null
+FAIL_CHECK=test-agent agent 'Mode: Write' >/dev/null
+agent 'Mode: Write' >/dev/null
+agent "$(echo "$IMPL_OK" | sed 's/Lint-Agent: needed/Lint-Agent: not needed/')" >/dev/null
+agent 'docs' >/dev/null
+agent '- C1 | result: FAIL | e' no >/dev/null
+t next >/dev/null
+agent 'Stopped: needs a secret only the owner has' >/dev/null
+t next >/dev/null
+t resume --decision "owner: secret words 12345" >/dev/null
+agent 'Stopped: None' >/dev/null
+agent 'docs' >/dev/null
+agent '- C1 | result: PASS | e' no >/dev/null
+agent 'Verdict: APPROVED' no >/dev/null
+out="$(agent 'Result: PASS' no)";                 expect "events end" "DONE: ticket ITEM-9" "$out"
+# The agent's own static run, outside ticket.sh.
+(cd "$proj" && .agents/skills/test-agent/check.sh --static agent-report.md >/dev/null 2>&1)
+ev="$proj/.runs/events.jsonl"
+if [ ! -s "$ev" ]; then
+  say_fail "events: .runs/events.jsonl was not written"
+else
+  bad="$(python3 -c '
+import json, sys
+need = ["v", "t", "ticket", "type", "checkout", "head", "pid"]
+for n, line in enumerate(open(sys.argv[1]), 1):
+    try:
+        d = json.loads(line)
+    except ValueError:
+        print("line %d is not JSON" % n); continue
+    miss = [k for k in need if k not in d]
+    if miss: print("line %d lacks %s" % (n, miss))
+    if d.get("ticket") != "ITEM-9": print("line %d has ticket %r" % (n, d.get("ticket")))
+' "$ev")"
+  [ -z "$bad" ] || { say_fail "events: bad lines:"; echo "$bad" | sed 's/^/    /'; }
+  # ticket.sh's own events, in order (the check-side lines filtered out).
+  got="$(python3 -c '
+import json, sys
+for line in open(sys.argv[1]):
+    d = json.loads(line)
+    if d["type"].startswith("check_run"): continue
+    x = d["type"]
+    if d["type"] in ("next", "check_end", "return"): x += ":" + d.get("agent", "")
+    if d["type"] == "check_end": x += ":%s" % d["exit"]
+    print(x)
+' "$ev" | grep -v '^check_start$' | tr '\n' ' ')"
+  want="start next:test-agent check_end:test-agent:1 fail_try next:test-agent check_end:test-agent:0 commit next:implementer-agent check_end:implementer-agent:0 commit next:docs-agent check_end:docs-agent:0 commit next:test-agent check_end:test-agent:0 return:test-agent next:implementer-agent check_end:implementer-agent:0 commit ask resume next:implementer-agent check_end:implementer-agent:0 commit next:docs-agent check_end:docs-agent:0 commit next:test-agent check_end:test-agent:0 next:review-agent check_end:review-agent:0 next:security-agent check_end:security-agent:0 done "
+  [ "$got" = "$want" ] || { say_fail "events: wrong order"; echo "    want: $want"; echo "    got:  $got"; }
+  grep -q 'secret words' "$ev" && say_fail "events: resume logged the person's words"
+  grep '"type":"check_run_end"' "$ev" | grep -q '"caller":"ticket.sh","mode":"full","exit":1,.*"verdict":"failed"' ||
+    say_fail "events: the failed check run under ticket.sh wasn't logged with caller, mode and verdict"
+  tail -n 1 "$ev" | grep -q '"type":"check_run_end".*"caller":"agent","mode":"static","exit":0,.*"verdict":"passed"' ||
+    say_fail "events: the agent's own static run wasn't logged as caller agent, mode static"
+  [ "$(grep -c '"type":"check_run_start"' "$ev")" = "$(grep -c '"type":"check_run_end"' "$ev")" ] ||
+    say_fail "events: a check run has a start but no end"
+fi
+# Off switch, and no log in a folder without .runs/.
+proj="$tmp/events-off"; new_project "$proj"
+(cd "$proj" && AGENTS_EVENTS=0 .agents/flow/ticket.sh start ITEM-10 >/dev/null 2>&1)
+[ ! -e "$proj/.runs/events.jsonl" ] || say_fail "events: AGENTS_EVENTS=0 still wrote the log"
+proj="$tmp/events-none"; new_project "$proj"
+(cd "$proj" && .agents/skills/test-agent/check.sh agent-report.md >/dev/null 2>&1)
+[ ! -e "$proj/.runs" ] || say_fail "events: a check made .runs/ in a project that never ran ticket.sh"
+echo "ok: event log"
 
 if [ "$fail" -ne 0 ]; then
   echo "RESULT: FAIL"

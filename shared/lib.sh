@@ -7,6 +7,33 @@
 
 fail=0
 
+# The event log (shared/events.sh). An agent's check script writes
+# check_run_start now and check_run_end when it exits, with who called it
+# (AGENTS_CALLER, which ticket.sh sets; "agent" otherwise), its mode (full or
+# static), and its result. A start with no end means the run was cut off.
+# Check scripts must not set their own EXIT trap.
+_lib_here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -f "$_lib_here/events.sh" ]; then
+  . "$_lib_here/events.sh"
+else
+  event() { return 0; }
+fi
+case "$0" in
+  */check.sh)
+    _check_agent="$(basename "$(cd "$(dirname "$0")" && pwd)")"
+    _check_mode=full
+    case " $* " in *" --static "*) _check_mode=static ;; esac
+    _check_t0="$(date +%s)"
+    event check_run_start agent="$_check_agent" caller="${AGENTS_CALLER:-agent}" mode="$_check_mode"
+    _check_end() {
+      local code=$? verdict=error
+      case "$code" in 0) verdict=passed ;; 1) verdict=failed ;; esac
+      event check_run_end agent="$_check_agent" caller="${AGENTS_CALLER:-agent}" mode="$_check_mode" \
+        exit="$code" seconds="$(( $(date +%s) - _check_t0 ))" verdict="$verdict"
+    }
+    trap _check_end EXIT ;;
+esac
+
 # Escapes a value for an extended regex (grep -E, sed -E), so a path such as
 # src/app/api/[...path]/route.ts matches only itself. Use it, or grep -F, for
 # every path, name, or ID put into a pattern. tests/paths.sh enforces this.
