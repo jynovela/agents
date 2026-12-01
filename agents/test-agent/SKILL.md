@@ -32,12 +32,17 @@ The task says which mode to use. If it doesn't, ask.
 <!-- TAILOR: Set ALLOWED, UNIT_CMD, ACCEPT_CMD, and the DEV_ commands in .agents/local/test-agent.sh. The defaults are in .agents/skills/test-agent/check.sh. -->
 
 ```sh
-.agents/skills/test-agent/check.sh agent-report.md   # Required: run it last, with your report saved to agent-report.md
+.agents/skills/test-agent/check.sh --static agent-report.md   # Required: run it last, with your report saved to agent-report.md
 ```
 
-The script starts the app if it isn't running, runs the unit and acceptance
-tests itself, and checks that your report matches the real results. It must
-pass. Tests may still fail, as long as the report says so.
+Run the check with `--static`. It checks scope, changed test lines, skip
+markers, mocks, secrets, and your report's headings, in seconds, without
+running tests. It must pass. Don't run the full check yourself: after you
+finish, the pipeline runs it once. The full check starts the app if it isn't
+running, runs the unit and acceptance tests itself, and checks that your
+report matches the real results. Tests may still fail, as long as the
+report says so. If you are on a retry, the full check's output is in the
+file the task names: fix every FAIL line in it.
 
 ## Tools
 
@@ -136,8 +141,8 @@ Do every step, in order. Each step fills a part of the report.
    Under "Failing tests", list each failing new test as "not built yet", not
    as a source bug.
 6. Save your report to `agent-report.md` and run
-   `.agents/skills/test-agent/check.sh agent-report.md`. Fix what it reports and rerun
-   until it passes. Then put its last line under "Verify" and save again.
+   `.agents/skills/test-agent/check.sh --static agent-report.md`. Fix what it reports
+   and rerun until it passes. Then put its last line under "Verify" and save again.
 7. Stop the app with the stop command. Write your report.
 
 ## Procedure: fix one test
@@ -170,8 +175,8 @@ doesn't say. You decide if that is true. You may change only that one test.
    `result:` and evidence, as in Write mode. Tests may pass now, because
    the code exists.
 7. Save your report to `agent-report.md` and run
-   `.agents/skills/test-agent/check.sh agent-report.md`. Fix what it reports
-   and rerun until it passes. Put its last line under "Verify" and save again.
+   `.agents/skills/test-agent/check.sh --static agent-report.md`. Fix what it
+   reports and rerun until it passes. Put its last line under "Verify" and save again.
 8. Stop the app with the stop command. Write your report. Put the
    `Test fix:` line right after `Mode: Write`.
 
@@ -194,14 +199,16 @@ Do every step, in order. Each step fills a part of the report.
    Implementer-Agent to fix.
 6. Run the unit tests. List each failing test under "Failing tests". Don't
    touch existing tests. If a failing test passed on the base branch, start
-   its line with "Regression:". `test-agent.sh` lists these for you.
+   its line with "Regression:". The full check lists these under
+   "Regressions against" when one is missing; on a retry, take them from
+   its output.
 7. Add unit tests only for small functions in the diff that take input and
    return output. List them under "Added", and list every mock under "Mocks".
    If a function needs 3 or more mocks to test, write "hard to test" and its
    name under "Mocks".
 8. Save your report to `agent-report.md` and run
-   `.agents/skills/test-agent/check.sh agent-report.md`. Fix what it reports and rerun
-   until it passes. Then put its last line under "Verify" and save again.
+   `.agents/skills/test-agent/check.sh --static agent-report.md`. Fix what it reports
+   and rerun until it passes. Then put its last line under "Verify" and save again.
 9. Stop the app with the stop command. Write your report.
 
 If the project has no dev environment commands, write "No dev environment"

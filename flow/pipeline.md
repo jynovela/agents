@@ -43,6 +43,25 @@ Then the script prints `DONE`, and you test.
   A hook that refuses the commit counts as a failed check. That is how the
   next agent's check can tell its own changes from the last agent's, and it
   is why Implementer-Agent finds the tests already committed.
+- **The suites run once per step.** Test-Agent and Implementer-Agent run
+  only the static part of their check (`check.sh --static`: report format,
+  scope, fences, secrets, lint guard), which takes seconds. The script's
+  check after them is the one full run. When a static check fails there,
+  no tests run, and the agent gets its retry at once.
+- **Stored results.** Each full Test-Agent and Implementer check stores its
+  test results under the tree hash of the code it tested, in
+  `.git/agents-results/`. The Implementer check needs a result for HEAD,
+  the code before the agent's change. That is the code the last check
+  tested, so it reads the stored result instead of running every test on
+  HEAD again. It reuses a result only for the same tree and the same test
+  commands and output patterns; on a miss it runs HEAD in a temporary
+  checkout, as before. Every 5th reuse runs HEAD for real anyway and
+  compares; a difference prints a WARN line, the real run counts, and the
+  difference goes to `.git/agents-results/mismatches.log`. Set
+  `REUSE_BEFORE=0` in `.agents/local/implementer-agent.sh` to always run
+  HEAD. The stored result comes from the working checkout, not a clean
+  one, so a test that depends on a file git doesn't track can pass here
+  and fail in CI: CI is the clean-checkout run.
 - **Docs before Verify.** Implementer-Agent may not edit docs, so a
   criterion that checks a doc can only pass once Docs-Agent has run.
   Docs-Agent therefore runs before Test-Agent verifies.
@@ -78,6 +97,7 @@ Then the script prints `DONE`, and you test.
 | `.runs/<id>/NN-<agent>.md` | Each agent's report, in order |
 | `.runs/<id>/NN-<agent>.check.txt` | The check's output for that step |
 | `.runs/<id>/state` | Where the run is. Delete `.runs/<id>` and the branch to start over |
+| `.git/agents-results/` | Stored test results by tree hash, and `mismatches.log`. Delete it to forget them |
 
 `.runs/` and `agent-report.md` are kept out of git through `.git/info/exclude`.
 

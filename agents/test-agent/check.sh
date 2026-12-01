@@ -2,10 +2,16 @@
 # Deterministic checks for a Test-Agent run. Run from the repo root after the
 # agent finishes, before anything is committed.
 #
-# Usage: .agents/skills/test-agent/check.sh [report-file]
+# Usage: .agents/skills/test-agent/check.sh [--static] [report-file]
 #   report-file: the agent's report. When given, the script also checks its
 #   headings, and compares every "test: ... | result: ..." line under
 #   "Criteria:" with the results of its own acceptance test run.
+#   --static: run only the checks that need no test run (scope, test file
+#   edits, skip markers, mocks, secrets, report headings), in seconds. The
+#   agent runs this; ticket.sh runs the full check once afterwards.
+# When a static check fails, no tests run. The full check stores its test
+# results under the tree hash of the code, so the Implementer check on that
+# code can reuse them (see "Stored results" in .agents/flow/pipeline.md).
 # Set BASE to compare against a branch other than main, e.g. BASE=develop.
 # Set FIX_TESTS to the test names Implementer-Agent reported as test defects
 # (ticket.sh does): existing lines may then change in the files that hold
@@ -83,6 +89,8 @@ if [ -f .agents/local/test-agent.sh ]; then . .agents/local/test-agent.sh; fi
 [ -n "$UNIT_FAIL_PATTERN" ] || UNIT_FAIL_PATTERN="$FAIL_PATTERN"
 
 BASE="${BASE:-main}"
+static=0
+if [ "${1:-}" = "--static" ]; then static=1; shift; fi
 
 # Patterns avoid \b and backreferences so they work with macOS grep too.
 SKIP_PATTERN='unittest\.skip|@skip(If|Unless)?([^A-Za-z]|$)|expectedFailure|pytest\.mark\.(skip|xfail)|pytest\.(skip|xfail)\(|(^|[^A-Za-z_.])(xit|xdescribe|xtest|fit|fdescribe)\(|\.(skip|only|todo)\(|@Disabled|@Ignore|t\.Skip(Now|f)?\('
@@ -160,6 +168,25 @@ done
 
 check_secrets
 
+if [ "${1:-}" != "" ]; then
+  check_headings "$1" "Mode:" "Criteria:" "Added:" "Mocks:" "Failing tests (not fixed):" "Security flags:" "Needs approval:" "Verify:"
+  if [ -f "$1" ]; then
+    mode="$(grep -E '^Mode:' "$1" | head -1 | sed 's/^Mode: *//')"
+    case "$mode" in Write|Verify) ;; *) say_fail "\"Mode:\" must be Write or Verify, found \"$mode\"" ;; esac
+  fi
+fi
+
+if [ "$static" -eq 1 ]; then
+  echo
+  echo "Static checks only. ticket.sh runs the tests and checks your report against them."
+  finish "Test-Agent"
+fi
+if [ "$fail" -ne 0 ]; then
+  echo
+  echo "== Tests: not run. Fix the FAIL lines above first; the tests run once they pass."
+  finish "Test-Agent"
+fi
+
 echo "== Unit tests: $UNIT_CMD"
 unit_out="$(run_test_cmd "$UNIT_CMD" 2>&1)"
 unit_status=$?
@@ -209,6 +236,7 @@ if [ -z "$ACCEPT_CMD" ]; then
   echo "No acceptance test command. The report must say the criteria are untested."
 else
   started=0
+  start_failed=0
   start=""
   if [ -n "$ACCEPT_START" ]; then
     # The tests run against the acceptance app, never a running dev server.
@@ -219,7 +247,7 @@ else
   fi
   if [ -n "$start" ]; then
     echo "  app started with: $start"
-    if eval "$start" >/dev/null 2>&1; then started=1; else say_fail "could not start the app with: $start"; fi
+    if eval "$start" >/dev/null 2>&1; then started=1; else say_fail "could not start the app with: $start"; start_failed=1; fi
   fi
   log_from=0
   [ -n "$APP_LOG" ] && [ -f "$APP_LOG" ] && log_from="$(wc -l < "$APP_LOG" | tr -d ' ')"
@@ -238,15 +266,25 @@ else
     if echo "$acc_failing" | grep -Fqx -- "$t"; then echo "  FAIL  $t"; else echo "  PASS  $t"; fi
   done
   [ "$started" -eq 1 ] && eval "$DEV_STOP" >/dev/null 2>&1
+  # Store the result for this code, in the form implementer-run.sh prints.
+  if [ "$start_failed" -eq 0 ]; then
+    results="$(
+      for t in $acc_ran; do
+        if echo "$acc_failing" | grep -Fqx -- "$t"; then echo "ACCEPT_RESULT FAIL $t"; else echo "ACCEPT_RESULT PASS $t"; fi
+      done
+      for t in $unit_failing; do echo "UNIT_FAIL $t"; done
+      echo "RUN_DONE"
+    )"
+    results_save "$(worktree_tree)" \
+      "$(results_selection "$ACCEPT_CMD" "$UNIT_CMD" "$RAN_PATTERN" "$FAIL_PATTERN" "$UNIT_FAIL_PATTERN")" \
+      "$results" "test-agent check"
+  fi
 fi
 
 if [ "${1:-}" != "" ]; then
   report="$1"
-  check_headings "$report" "Mode:" "Criteria:" "Added:" "Mocks:" "Failing tests (not fixed):" "Security flags:" "Needs approval:" "Verify:"
   if [ -f "$report" ]; then
     section() { awk -v h="$1" '$0 ~ "^"h {f=1; next} /^[A-Z][A-Za-z ()]*:/ {f=0} f' "$report"; }
-    mode="$(grep -E '^Mode:' "$report" | head -1 | sed 's/^Mode: *//')"
-    case "$mode" in Write|Verify) ;; *) say_fail "\"Mode:\" must be Write or Verify, found \"$mode\"" ;; esac
 
     echo "== Report claims against the real run"
     claims="$(section 'Criteria:' | grep -E '^ *- ' | grep -viE '^ *- *None' || true)"

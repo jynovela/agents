@@ -137,3 +137,55 @@ finish() {
   echo "$1 checks: passed"
   exit 0
 }
+
+# Stored test results. A check that runs the suites saves the result lines
+# under the tree hash of the code they ran on, so a later check that needs the
+# result for the same code (the Implementer check's run on HEAD) reads it
+# instead of running every test again. The store is in the git folder, so it
+# never shows up as a change. See "Stored results" in .agents/flow/pipeline.md.
+
+# The tree hash of what "git add -A" would commit now: the tree HEAD gets
+# when ticket.sh commits this change. The report file is never part of it.
+worktree_tree() {
+  local idx
+  idx="$(mktemp)"
+  cp "$(git rev-parse --git-path index)" "$idx" 2>/dev/null || rm -f "$idx"
+  if GIT_INDEX_FILE="$idx" git add -A -- . ':(exclude)agent-report.md' >/dev/null 2>&1; then
+    GIT_INDEX_FILE="$idx" git write-tree 2>/dev/null
+  fi
+  rm -f "$idx"
+}
+
+# A hash of the settings that decide which tests run and how their output
+# is read: ACCEPT_CMD, UNIT_CMD, RAN_PATTERN, FAIL_PATTERN, UNIT_FAIL_PATTERN,
+# in that order. A result is reused only when the same settings made it.
+results_selection() {
+  printf '%s\n' "$@" | git hash-object --stdin
+}
+
+results_dir() { git rev-parse --git-path agents-results; }
+
+# Saves result lines ($3: ACCEPT_RESULT, UNIT_SUMMARY, UNIT_FAIL, RUN_DONE)
+# for tree $1 and settings hash $2. $4 names the check that ran them.
+results_save() {
+  local d
+  [ -n "$1" ] && [ -n "$2" ] || return 0
+  echo "$3" | tail -1 | grep -q '^RUN_DONE$' || return 0
+  d="$(results_dir)"
+  mkdir -p "$d" || return 0
+  find "$d" -name '*.txt' -mtime +14 -exec rm -f {} + 2>/dev/null
+  {
+    echo "SAVED_BY $4 $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+    echo "$3" | grep -E '^(ACCEPT_RESULT|UNIT_SUMMARY|UNIT_FAIL|RUN_DONE)'
+  } > "$d/$1-$2.txt"
+}
+
+# Prints the saved result lines for tree $1 and settings hash $2, or nothing.
+results_load() {
+  local f
+  f="$(results_dir)/$1-$2.txt"
+  [ -f "$f" ] && tail -1 "$f" | grep -q '^RUN_DONE$' && cat "$f"
+}
+
+# The lines of a result that two runs must agree on, sorted.
+results_core() { echo "$1" | grep -E '^(ACCEPT_RESULT|UNIT_FAIL) ' | sort; }
