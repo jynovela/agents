@@ -1,4 +1,4 @@
-# Retros: build records (optional)
+# Retros (optional)
 
 A retro looks back at how tickets were built: where the time went, how often
 work came back from review, and how long tickets waited for you. It needs
@@ -75,6 +75,35 @@ timeline (steps, checks, ASKs and the wait for you, returns, DONE) comes only
 from the event log. Transcripts add model time, test time, poll loops and
 tokens. A ticket built before the event log existed shows as "no event log",
 never as a guess. The counting rules are at the top of the script.
+
+## Run a retro
+
+Install the `retro` skill (`install.sh <project> retro`), then ask your
+coordinator: "Run the retro skill." It runs the analysis for the window
+since the last retro, reads transcripts only around the three biggest time
+sinks, and writes `<records>/retro/<date>.md`: where the time went, the time
+sinks with the transcript lines that show them, unexplained time, and at
+most three actions, each with the number it should move. Its check fails on
+a number the analysis doesn't hold, and on any action that removes or
+loosens a test or a check.
+
+Pick a cadence that fits the project, or none. Weekly suits a project that
+ships every day. Every two weeks or monthly suits a slower one. Ways to
+schedule it:
+
+- **cron**, on a machine that can read the records folder:
+
+  ```bash
+  0 9 * * 1  cd /path/to/project && claude -p "Run the retro skill."
+  ```
+
+- **A Claude Code scheduled task**, with the same prompt and the project as
+  its folder.
+- **Hermes**: a scheduled card, or a cron line that starts Hermes in the
+  project folder with the same prompt.
+
+The analysis uses no model tokens. The retro itself reads `summary.md` and a
+few transcript excerpts, and writes down its own token cost under "Cost:".
 
 ## Who may read the records
 
