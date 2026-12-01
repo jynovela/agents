@@ -127,7 +127,7 @@ A starting point, from the test runs in this repo:
 - **The new profiles copy your default profile's memory files.** Each
   `SOUL.md` tells the agent not to treat memory as fact. To remove the copy,
   delete `MEMORY.md` and `USER.md` in `~/.hermes/profiles/<name>/memories/`.
-- **The two skills have no profile.** `user-flows` and `design-system` are
-  procedures any agent can run. In the project, run `hermes skills trust`
+- **The skills have no profile.** `user-flows`, `design-system` and `retro`
+  are procedures any agent can run. In the project, run `hermes skills trust`
   once, and Hermes loads them from `.agents/skills/`.
 - **To remove a profile:** `hermes profile delete <name>`.

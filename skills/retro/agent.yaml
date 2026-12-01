@@ -1,0 +1,6 @@
+kind: skill
+title: retro
+purpose: "Looks back at the build records: where ticket time went, the top time sinks with evidence, and at most three actions; every number from retro-analyze.sh"
+needs_commands:
+needs_tools: python3
+setup: .agents/setup/retro.md

@@ -7,7 +7,9 @@
 #   .agents/shared/retro-analyze.sh --records <records folder> [--since 2026-12-01] [--until 2026-12-08] [--out DIR]
 #
 #   --records DIR  the folder retro-capture.sh writes (or RETRO_DEST)
-#   --since DATE   start of the window, UTC (default: 7 days ago)
+#   --since DATE   start of the window, UTC (default: 7 days ago). "last"
+#                  means the date of the newest <records>/retro/YYYY-MM-DD.md,
+#                  so the window starts where the last retro ended.
 #   --until DATE   end of the window, UTC, exclusive (default: now)
 #   --out DIR      where to write (default: <records>/analysis/<since>_<until>/)
 #
@@ -331,7 +333,11 @@ def main():
         die("the records folder %s doesn't exist." % rec)
     now = datetime.now(timezone.utc).replace(microsecond=0)
     until = day(a.until) if a.until else now
-    since = day(a.since) if a.since else until - timedelta(days=7)
+    if a.since == "last":
+        done = sorted(p.stem for p in (rec / "retro").glob("*.md") if re.fullmatch(r"\d{4}-\d{2}-\d{2}", p.stem))
+        since = day(done[-1]) if done else until - timedelta(days=7)
+    else:
+        since = day(a.since) if a.since else until - timedelta(days=7)
     out = Path(a.out) if a.out else rec / "analysis" / ("%s_%s" % (since.date(), until.date()))
     out.mkdir(parents=True, exist_ok=True)
 

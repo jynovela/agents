@@ -202,6 +202,23 @@ Lint-Agent when lint errors are left on a branch, and Build-Agent when the
 build fails. Call API-Agent's check mode when a branch touched an endpoint,
 a CLI flag, or an environment variable.
 
+### Retros (optional)
+
+A retro looks back at how tickets were built: where the time went, how
+often work came back, and how long tickets waited for you. It's off by
+default, and each project picks its own cadence, or none.
+
+- `ticket.sh` always writes a small event log, `.runs/events.jsonl`, with
+  each step, check, ASK, resume, return and DONE.
+- When you turn on the capture, `ticket.sh` copies the records out of the
+  checkout after every DONE and ASK, with secrets removed. It copies only
+  this project's sessions, to a folder outside every repo.
+- `retro-analyze.sh` turns the records into tables, with no model tokens.
+- The `retro` skill writes the retro from those tables. Every number comes
+  from the script, and it may never propose dropping a test or a check.
+
+See [setup/retro.md](setup/retro.md).
+
 ### Which model for which agent
 
 Review is where I'd spend on a model. Run Review-Agent on the strongest one
@@ -289,6 +306,7 @@ it, so the two can't drift apart.
 | ----- | ------------ | ------ |
 | `user-flows` | Turns journeys, research, or a brief into flow files for Design-Agent | Ready |
 | `design-system` | Sets up the project's design system once | Ready |
+| `retro` | Looks back at the build records: where ticket time went, the top time sinks, at most three actions | New: tested on made-up records, not yet run by a model |
 
 "Ready" means the agent passed its checklist in `examples/sample-app/` on a
 small local model as well as on Claude.

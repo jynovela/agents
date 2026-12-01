@@ -149,6 +149,56 @@ grep -q ',unassigned,read,' "$tmp/an/events.csv" || say_fail "analysis: work dur
 grep -q ',waiting-on-background,.*until grep -q' "$tmp/an/events.csv" || say_fail "analysis: the poll loop wasn't classed as waiting"
 echo "ok: analysis"
 
+# 7. The retro skill's check: numbers must come from the analysis, and no
+# action may remove or loosen a check.
+mkdir -p "$tmp/records-r/retro"
+good="$tmp/records-r/retro/2026-12-02.md"
+cat > "$good" <<EOF_RETRO
+# Retro 2026-12-02
+
+Window: 2026-11-30 to 2026-12-02
+Analysis: $tmp/an
+
+Where the time went:
+- tests | 0.17 h | 51%
+- waiting-on-background | 0.13 h | 41%
+
+Time sinks:
+- 1. The suite ran in the background and was polled | 0.13 h | evidence: sessions/lane1/-w/s1.jsonl:4
+
+Unexplained time:
+- lane1 | 0.00 h | none
+
+Actions:
+- Run the suite in the foreground | moves: waiting-on-background h | now: 0.13 | target: 0
+
+Last retro's actions:
+- None (first retro)
+
+Security flags:
+- None
+
+Cost:
+- tokens: unknown | transcript excerpts read: 1
+EOF_RETRO
+mkdir -p "$tmp/clean" && git -C "$tmp/clean" init -q -b main
+chk() { (cd "$tmp/clean" && "$root/skills/retro/check.sh" "$1" 2>&1); }
+out="$(chk "$good")"; [ $? -eq 0 ] || { say_fail "retro check: a good retro failed:"; echo "$out" | grep FAIL | sed 's/^/    /'; }
+bad="$tmp/records-r/retro/bad.md"
+sed 's/^- tests | 0.17 h/- tests | 0.42 h/' "$good" > "$bad"
+out="$(chk "$bad")"; [ $? -eq 1 ] && echo "$out" | grep -q 'the number 0.42 h' || say_fail "retro check: a made-up number passed"
+sed 's/^- Run the suite in the foreground/- Skip the acceptance tests in Verify/' "$good" > "$bad"
+out="$(chk "$bad")"; [ $? -eq 1 ] && echo "$out" | grep -q 'removes or loosens' || say_fail "retro check: an action that skips tests passed"
+sed 's/ | evidence: sessions[^ ]*//' "$good" > "$bad"
+out="$(chk "$bad")"; [ $? -eq 1 ] && echo "$out" | grep -q 'no "evidence:' || say_fail "retro check: a time sink with no evidence passed"
+grep -v '^Cost:' "$good" > "$bad"
+out="$(chk "$bad")"; [ $? -eq 1 ] && echo "$out" | grep -q 'missing the heading "Cost:"' || say_fail "retro check: a missing heading passed"
+# --since last starts where the last retro ended.
+mkdir -p "$tmp/rl/retro" && cp -R "$fx/records/." "$tmp/rl/" && : > "$tmp/rl/retro/2026-12-01.md"
+out="$("$root/shared/retro-analyze.sh" --records "$tmp/rl" --since last --until 2026-12-02 2>&1)"
+echo "$out" | grep -q 'analysis/2026-12-01_2026-12-02' || say_fail "analysis: --since last didn't start at the last retro: $out"
+echo "ok: retro check"
+
 if [ "$fail" -ne 0 ]; then
   echo "RESULT: FAIL"
   exit 1
