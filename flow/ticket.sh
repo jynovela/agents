@@ -53,6 +53,12 @@ PUSH_BRANCH=1
 # (extended regex).
 SEED_FILES='(^|/)seed[^/]*\.sql$'
 
+# The optional retro: a command run after every DONE and ASK, which copies
+# the build records out of this checkout. Empty turns it off. See
+# .agents/setup/retro.md, for example:
+#   RETRO_CAPTURE_CMD='.agents/shared/retro-capture.sh --dest "$HOME/build-records"'
+RETRO_CAPTURE_CMD=""
+
 # Project settings. A value set in .agents/local/ticket.sh replaces the one
 # in this script. install.sh never changes that file.
 if [ -f .agents/local/ticket.sh ]; then . .agents/local/ticket.sh; fi
@@ -147,6 +153,7 @@ print_next() {
     echo "ASK: $(get ask)"
     echo "Reports and check output are in .runs/$id/."
     echo "When the person answers, run: .agents/flow/ticket.sh resume --decision \"<their answer, in their words>\""
+    [ -n "$reprint" ] || retro_capture ask
     return
   fi
   if [ -z "$queue" ]; then
@@ -162,6 +169,7 @@ print_next() {
     else
       echo "Nothing was pushed or merged. The person tests it, then merges and releases."
     fi
+    [ -n "$reprint" ] || retro_capture done
     return
   fi
   step="${queue%% *}"
@@ -183,6 +191,25 @@ print_next() {
     echo "RETRY: this agent's last try failed its check. Add this to the prompt: Your last try failed the check. Read $(get last_check), fix what it lists, and save $out again."
   fi
   echo "THEN: .agents/flow/ticket.sh done"
+}
+
+# Runs RETRO_CAPTURE_CMD, when set, with RETRO_TICKET and RETRO_EVENT (done
+# or ask) in its environment. Its output goes to .runs/<id>/capture.txt. A
+# failed capture prints one CAPTURE FAILED line and never changes the
+# ticket's outcome.
+retro_capture() {
+  local t0 code
+  [ -n "$RETRO_CAPTURE_CMD" ] || return 0
+  t0="$(date +%s)"
+  RETRO_TICKET="$id" RETRO_EVENT="$1" bash -c "$RETRO_CAPTURE_CMD" >> ".runs/$id/capture.txt" 2>&1 < /dev/null
+  code=$?
+  event capture on="$1" exit="$code" seconds="$(( $(date +%s) - t0 ))"
+  if [ "$code" -eq 0 ]; then
+    echo "Captured the build records. Output: .runs/$id/capture.txt"
+  else
+    echo "CAPTURE FAILED: exit $code; the ticket goes on. Output: .runs/$id/capture.txt"
+  fi
+  return 0
 }
 
 # Pushes the ticket branch, when there is an origin. A failed push never

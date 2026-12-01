@@ -422,6 +422,30 @@ proj="$tmp/events-none"; new_project "$proj"
 [ ! -e "$proj/.runs" ] || say_fail "events: a check made .runs/ in a project that never ran ticket.sh"
 echo "ok: event log"
 
+# 6. RETRO_CAPTURE_CMD runs once at each ASK and at DONE, with the ticket
+# and event in its environment. A failing capture never changes the outcome.
+proj="$tmp/capture"; new_project "$proj"
+mkdir -p "$proj/.agents/local"
+echo "RETRO_CAPTURE_CMD='echo \"\$RETRO_TICKET \$RETRO_EVENT\" >> \"$tmp/captures.txt\"; exit \${CAPTURE_EXIT:-0}'" > "$proj/.agents/local/ticket.sh"
+git -C "$proj" add -A; git -C "$proj" commit -q -m settings
+t start ITEM-11 >/dev/null
+FAIL_CHECK=test-agent agent 'Mode: Write' >/dev/null
+out="$(FAIL_CHECK=test-agent agent 'Mode: Write')"; expect "capture at ask" "Captured the build records" "$out"
+t next >/dev/null
+t resume --decision "owner: go on" >/dev/null
+agent 'Mode: Write' >/dev/null
+agent "$(echo "$IMPL_OK" | sed 's/Lint-Agent: needed/Lint-Agent: not needed/')" >/dev/null
+agent 'docs' >/dev/null
+agent '- C1 | result: PASS | e' no >/dev/null
+agent 'Verdict: APPROVED' no >/dev/null
+out="$(CAPTURE_EXIT=1 agent 'Result: PASS' no)"
+expect "failed capture" "DONE: ticket ITEM-11" "$out"; expect "failed capture" "CAPTURE FAILED: exit 1" "$out"
+got="$(tr '\n' '|' < "$tmp/captures.txt")"
+[ "$got" = "ITEM-11 ask|ITEM-11 done|" ] || say_fail "capture: expected one ask and one done capture, got: $got"
+[ "$(grep -c '"type":"capture"' "$proj/.runs/events.jsonl")" = "2" ] || say_fail "capture: the event log should have two capture lines"
+grep '"type":"capture"' "$proj/.runs/events.jsonl" | tail -n 1 | grep -q '"on":"done","exit":1' || say_fail "capture: the failed capture wasn't logged"
+echo "ok: retro capture at ASK and DONE"
+
 if [ "$fail" -ne 0 ]; then
   echo "RESULT: FAIL"
   exit 1
