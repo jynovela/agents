@@ -134,6 +134,21 @@ out="$(cd "$proj" && rm .agents/local/ticket.sh && .agents/shared/doctor.sh 2>&1
 echo "$out" | grep -q 'Retro capture' && say_fail "doctor: checked the capture with the setting off"
 echo "ok: doctor"
 
+# 6. The analysis turns the made-up records into the expected tables.
+fx="$root/tests/retro-fixtures"
+out="$("$root/shared/retro-analyze.sh" --records "$fx/records" --since 2026-11-30 --until 2026-12-02 --out "$tmp/an" 2>&1)"
+[ $? -eq 0 ] || { say_fail "analysis: $out"; }
+for f in tickets.csv steps.csv events.csv summary.md; do
+  diff -u "$fx/expected/$f" "$tmp/an/$f" > "$tmp/diff.txt" 2>&1 || { say_fail "analysis: $f differs from the expected one:"; sed 's/^/    /' "$tmp/diff.txt" | head -n 20; }
+done
+# The checks a person would make, so a wrong "expected" file can't hide them.
+grep -q '^lane1,ITEM-1,2026-12-01T10:00:00Z,2026-12-01T12:50:00Z,yes,2.83,1.0,1,1,1,' "$tmp/an/tickets.csv" ||
+  say_fail "analysis: ITEM-1's elapsed time, wait, ASK, return or failed try is wrong"
+grep -q '^lane2,ITEM-9,,,no event log' "$tmp/an/tickets.csv" || say_fail "analysis: a ticket with no event log wasn't marked"
+grep -q ',unassigned,read,' "$tmp/an/events.csv" || say_fail "analysis: work during two open tickets wasn't left unassigned"
+grep -q ',waiting-on-background,.*until grep -q' "$tmp/an/events.csv" || say_fail "analysis: the poll loop wasn't classed as waiting"
+echo "ok: analysis"
+
 if [ "$fail" -ne 0 ]; then
   echo "RESULT: FAIL"
   exit 1

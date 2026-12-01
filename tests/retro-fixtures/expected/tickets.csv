@@ -1,0 +1,5 @@
+lane,ticket,start,done,finished,elapsed_h,wait_person_h,asks,returns,failed_tries,steps,ticket_checks,ticket_check_h,agent_checks,agent_check_h,checks_cut_off,captures,capture_h,model_h,tests_h,waiting_on_background_h,output_tokens
+lane1,ITEM-1,2026-12-01T10:00:00Z,2026-12-01T12:50:00Z,yes,2.83,1.0,1,1,1,7,6,0.32,1,0.01,1,2,0.03,0.02,0.17,0.13,250
+lane1,ITEM-2,2026-12-01T13:00:00Z,2026-12-01T14:00:00Z,yes,1.0,0.0,0,0,0,1,1,0.17,0,0.0,0,0,0.0,0.0,0.0,0.0,0
+lane1,ITEM-3,2026-12-01T13:30:00Z,,no,10.5,0.0,0,0,0,1,0,0.0,0,0.0,0,0,0.0,0.0,0.0,0.0,0
+lane2,ITEM-9,,,no event log,,,,,,,,,,,,,,,,,

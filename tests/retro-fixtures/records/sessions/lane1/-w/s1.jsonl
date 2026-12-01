@@ -1,0 +1,11 @@
+{"type": "user", "timestamp": "2026-12-01T10:00:00Z", "message": {"content": "run ticket ITEM-1"}}
+{"type": "assistant", "timestamp": "2026-12-01T10:00:30Z", "requestId": "r1", "message": {"content": [{"type": "tool_use", "id": "a", "name": "Bash", "input": {"command": "cd /w/co1 && python3 -m pytest"}}], "usage": {"input_tokens": 10, "output_tokens": 100, "cache_read_input_tokens": 1000, "cache_creation_input_tokens": 0}}}
+{"type": "user", "timestamp": "2026-12-01T10:10:30Z", "message": {"content": [{"type": "tool_result", "tool_use_id": "a", "content": "ok"}]}}
+{"type": "assistant", "timestamp": "2026-12-01T10:11:00Z", "requestId": "r2", "message": {"content": [{"type": "tool_use", "id": "b", "name": "Bash", "input": {"command": "until grep -q RUN_DONE out.txt; do sleep 5; done"}}], "usage": {"input_tokens": 10, "output_tokens": 100, "cache_read_input_tokens": 1000, "cache_creation_input_tokens": 0}}}
+{"type": "user", "timestamp": "2026-12-01T10:19:00Z", "message": {"content": [{"type": "tool_result", "tool_use_id": "b", "content": "ok"}]}}
+{"type": "assistant", "timestamp": "2026-12-01T10:19:10Z", "requestId": "r3", "message": {"content": [{"type": "text", "text": "tests passed"}], "usage": {"input_tokens": 10, "output_tokens": 50, "cache_read_input_tokens": 1000, "cache_creation_input_tokens": 0}}}
+{broken line
+{"type": "user", "timestamp": "2026-12-01T13:40:00Z", "message": {"content": "what is left?"}}
+{"type": "assistant", "timestamp": "2026-12-01T13:40:20Z", "requestId": "r4", "message": {"content": [{"type": "tool_use", "id": "c", "name": "Read", "input": {"file_path": "x"}}], "usage": {"input_tokens": 10, "output_tokens": 100, "cache_read_input_tokens": 1000, "cache_creation_input_tokens": 0}}}
+{"type": "user", "timestamp": "2026-12-01T13:40:25Z", "message": {"content": [{"type": "tool_result", "tool_use_id": "c", "content": "ok"}]}}
+{"type": "assistant", "timestamp": "2026-12-01T13:40:30Z", "requestId": "r5", "message": {"content": [{"type": "text", "text": "done"}], "usage": {"input_tokens": 10, "output_tokens": 20, "cache_read_input_tokens": 1000, "cache_creation_input_tokens": 0}}}

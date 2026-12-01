@@ -1,0 +1,2 @@
+{"v": 1, "t": "2026-12-01T13:30:00Z", "ticket": "ITEM-3", "type": "start", "checkout": "co2", "head": "abc1234", "pid": 100, "base": "main", "branch": "ticket/item-3", "queue": "test-agent:write"}
+{"v": 1, "t": "2026-12-01T13:30:00Z", "ticket": "ITEM-3", "type": "next", "checkout": "co2", "head": "abc1234", "pid": 100, "agent": "test-agent", "mode": "write", "try": 1, "step": 1}

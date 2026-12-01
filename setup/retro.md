@@ -63,6 +63,19 @@ once per lane.
 Hermes transcripts aren't copied yet. Hermes runs still get their full
 ticket timeline from the event log.
 
+## Turn the records into numbers
+
+```bash
+.agents/shared/retro-analyze.sh --records "$HOME/build-records" --since 2026-12-01 --until 2026-12-08
+```
+
+It writes `tickets.csv`, `steps.csv`, `events.csv` and `summary.md` under
+`<records>/analysis/`, in seconds and with no model tokens. The ticket
+timeline (steps, checks, ASKs and the wait for you, returns, DONE) comes only
+from the event log. Transcripts add model time, test time, poll loops and
+tokens. A ticket built before the event log existed shows as "no event log",
+never as a guess. The counting rules are at the top of the script.
+
 ## Who may read the records
 
 The capture removes secrets in four layers: values from the checkout's

@@ -1,0 +1,10 @@
+lane,session,agent,ticket,category,start,end,seconds,input_tokens,cache_read_tokens,cache_write_tokens,output_tokens,detail
+lane1,s1,main,ITEM-1,model,2026-12-01T10:00:00Z,2026-12-01T10:00:30Z,30.0,10,1000,0,100,
+lane1,s1,main,ITEM-1,tests,2026-12-01T10:00:30Z,2026-12-01T10:10:30Z,600.0,0,0,0,0,cd /w/co1 && python3 -m pytest
+lane1,s1,main,ITEM-1,model,2026-12-01T10:10:30Z,2026-12-01T10:11:00Z,30.0,10,1000,0,100,
+lane1,s1,main,ITEM-1,waiting-on-background,2026-12-01T10:11:00Z,2026-12-01T10:19:00Z,480.0,0,0,0,0,until grep -q RUN_DONE out.txt; do sleep 5; done
+lane1,s1,main,ITEM-1,model,2026-12-01T10:19:00Z,2026-12-01T10:19:10Z,10.0,10,1000,0,50,
+lane1,s1,main,ITEM-1,waiting,2026-12-01T10:19:10Z,2026-12-01T13:40:00Z,12050.0,0,0,0,0,
+lane1,s1,main,unassigned,model,2026-12-01T13:40:00Z,2026-12-01T13:40:20Z,20.0,10,1000,0,100,
+lane1,s1,main,unassigned,read,2026-12-01T13:40:20Z,2026-12-01T13:40:25Z,5.0,0,0,0,0,Read
+lane1,s1,main,unassigned,model,2026-12-01T13:40:25Z,2026-12-01T13:40:30Z,5.0,10,1000,0,20,

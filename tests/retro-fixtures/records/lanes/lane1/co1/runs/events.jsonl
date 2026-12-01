@@ -1,0 +1,37 @@
+{"v": 1, "t": "2026-12-01T10:00:00Z", "ticket": "ITEM-1", "type": "start", "checkout": "co1", "head": "abc1234", "pid": 100, "base": "main", "branch": "ticket/item-1", "queue": "test-agent:write implementer-agent review-agent"}
+{"v": 1, "t": "2026-12-01T10:00:00Z", "ticket": "ITEM-1", "type": "next", "checkout": "co1", "head": "abc1234", "pid": 100, "agent": "test-agent", "mode": "write", "try": 1, "step": 1}
+{"v": 1, "t": "2026-12-01T10:20:00Z", "ticket": "ITEM-1", "type": "check_start", "checkout": "co1", "head": "abc1234", "pid": 100, "agent": "test-agent", "label": "01-test-agent-write"}
+{"v": 1, "t": "2026-12-01T10:22:00Z", "ticket": "ITEM-1", "type": "check_end", "checkout": "co1", "head": "abc1234", "pid": 100, "agent": "test-agent", "label": "01-test-agent-write", "exit": 0, "seconds": 120}
+{"v": 1, "t": "2026-12-01T10:22:00Z", "ticket": "ITEM-1", "type": "commit", "checkout": "co1", "head": "abc1234", "pid": 100, "agent": "test-agent", "label": "01-test-agent-write", "commit": "abc1235"}
+{"v": 1, "t": "2026-12-01T10:22:00Z", "ticket": "ITEM-1", "type": "next", "checkout": "co1", "head": "abc1234", "pid": 100, "agent": "implementer-agent", "mode": "", "try": 1, "step": 2}
+{"v": 1, "t": "2026-12-01T10:30:00Z", "ticket": "ITEM-1", "type": "check_run_start", "checkout": "co1", "head": "abc1234", "pid": 201, "agent": "implementer-agent", "caller": "agent", "mode": "static"}
+{"v": 1, "t": "2026-12-01T10:30:30Z", "ticket": "ITEM-1", "type": "check_run_end", "checkout": "co1", "head": "abc1234", "pid": 201, "agent": "implementer-agent", "caller": "agent", "mode": "static", "exit": 0, "seconds": 30, "verdict": "passed"}
+{"v": 1, "t": "2026-12-01T10:35:00Z", "ticket": "ITEM-1", "type": "check_run_start", "checkout": "co1", "head": "abc1234", "pid": 202, "agent": "implementer-agent", "caller": "agent", "mode": "full"}
+{"v": 1, "t": "2026-12-01T10:40:00Z", "ticket": "ITEM-1", "type": "check_start", "checkout": "co1", "head": "abc1234", "pid": 100, "agent": "implementer-agent", "label": "02-implementer-agent"}
+{"v": 1, "t": "2026-12-01T10:45:00Z", "ticket": "ITEM-1", "type": "check_end", "checkout": "co1", "head": "abc1234", "pid": 100, "agent": "implementer-agent", "label": "02-implementer-agent", "exit": 1, "seconds": 300}
+{"v": 1, "t": "2026-12-01T10:45:00Z", "ticket": "ITEM-1", "type": "fail_try", "checkout": "co1", "head": "abc1234", "pid": 100, "agent": "implementer-agent", "label": "02-implementer-agent", "tries": 1, "max": 2}
+{"v": 1, "t": "2026-12-01T10:45:00Z", "ticket": "ITEM-1", "type": "next", "checkout": "co1", "head": "abc1234", "pid": 100, "agent": "implementer-agent", "mode": "", "try": 2, "step": 3}
+{"v": 1, "t": "2026-12-01T11:00:00Z", "ticket": "ITEM-1", "type": "check_start", "checkout": "co1", "head": "abc1234", "pid": 100, "agent": "implementer-agent", "label": "03-implementer-agent"}
+{"v": 1, "t": "2026-12-01T11:05:00Z", "ticket": "ITEM-1", "type": "check_end", "checkout": "co1", "head": "abc1234", "pid": 100, "agent": "implementer-agent", "label": "03-implementer-agent", "exit": 0, "seconds": 300}
+{"v": 1, "t": "2026-12-01T11:05:00Z", "ticket": "ITEM-1", "type": "next", "checkout": "co1", "head": "abc1234", "pid": 100, "agent": "review-agent", "mode": "", "try": 1, "step": 4}
+{"v": 1, "t": "2026-12-01T11:15:00Z", "ticket": "ITEM-1", "type": "check_start", "checkout": "co1", "head": "abc1234", "pid": 100, "agent": "review-agent", "label": "04-review-agent"}
+{"v": 1, "t": "2026-12-01T11:16:00Z", "ticket": "ITEM-1", "type": "check_end", "checkout": "co1", "head": "abc1234", "pid": 100, "agent": "review-agent", "label": "04-review-agent", "exit": 0, "seconds": 60}
+{"v": 1, "t": "2026-12-01T11:16:00Z", "ticket": "ITEM-1", "type": "return", "checkout": "co1", "head": "abc1234", "pid": 100, "agent": "review-agent", "returns": 1, "to": "implementer-agent", "reason": "Review-Agent rejected the change"}
+{"v": 1, "t": "2026-12-01T11:16:00Z", "ticket": "ITEM-1", "type": "next", "checkout": "co1", "head": "abc1234", "pid": 100, "agent": "implementer-agent", "mode": "", "try": 1, "step": 5}
+{"v": 1, "t": "2026-12-01T11:20:00Z", "ticket": "ITEM-1", "type": "ask", "checkout": "co1", "head": "abc1234", "pid": 100, "reason": "Implementer-Agent stopped on ticket ITEM-1: needs a decision."}
+{"v": 1, "t": "2026-12-01T11:21:00Z", "ticket": "ITEM-1", "type": "capture", "checkout": "co1", "head": "abc1234", "pid": 100, "on": "ask", "exit": 0, "seconds": 60}
+{"v": 1, "t": "2026-12-01T12:20:00Z", "ticket": "ITEM-1", "type": "resume", "checkout": "co1", "head": "abc1234", "pid": 100, "standing": ""}
+{"v": 1, "t": "2026-12-01T12:20:00Z", "ticket": "ITEM-1", "type": "next", "checkout": "co1", "head": "abc1234", "pid": 100, "agent": "implementer-agent", "mode": "", "try": 1, "step": 6}
+{"v": 1, "t": "2026-12-01T12:40:00Z", "ticket": "ITEM-1", "type": "check_start", "checkout": "co1", "head": "abc1234", "pid": 100, "agent": "implementer-agent", "label": "06-implementer-agent"}
+{"v": 1, "t": "2026-12-01T12:45:00Z", "ticket": "ITEM-1", "type": "check_end", "checkout": "co1", "head": "abc1234", "pid": 100, "agent": "implementer-agent", "label": "06-implementer-agent", "exit": 0, "seconds": 300}
+{"v": 1, "t": "2026-12-01T12:45:00Z", "ticket": "ITEM-1", "type": "next", "checkout": "co1", "head": "abc1234", "pid": 100, "agent": "review-agent", "mode": "", "try": 1, "step": 7}
+{"v": 1, "t": "2026-12-01T12:49:00Z", "ticket": "ITEM-1", "type": "check_start", "checkout": "co1", "head": "abc1234", "pid": 100, "agent": "review-agent", "label": "07-review-agent"}
+{"v": 1, "t": "2026-12-01T12:50:00Z", "ticket": "ITEM-1", "type": "check_end", "checkout": "co1", "head": "abc1234", "pid": 100, "agent": "review-agent", "label": "07-review-agent", "exit": 0, "seconds": 60}
+{"v": 1, "t": "2026-12-01T12:50:00Z", "ticket": "ITEM-1", "type": "done", "checkout": "co1", "head": "abc1234", "pid": 100, "flags": 0}
+{"v": 1, "t": "2026-12-01T12:51:00Z", "ticket": "ITEM-1", "type": "capture", "checkout": "co1", "head": "abc1234", "pid": 100, "on": "done", "exit": 0, "seconds": 60}
+{"v": 1, "t": "2026-12-01T13:00:00Z", "ticket": "ITEM-2", "type": "start", "checkout": "co1", "head": "abc1234", "pid": 100, "base": "main", "branch": "ticket/item-2", "queue": "docs-agent"}
+{"v": 1, "t": "2026-12-01T13:00:00Z", "ticket": "ITEM-2", "type": "next", "checkout": "co1", "head": "abc1234", "pid": 100, "agent": "docs-agent", "mode": "", "try": 1, "step": 1}
+{"v": 1, "t": "2026-12-01T13:50:00Z", "ticket": "ITEM-2", "type": "check_start", "checkout": "co1", "head": "abc1234", "pid": 100, "agent": "docs-agent", "label": "01-docs-agent"}
+{"v": 1, "t": "2026-12-01T14:00:00Z", "ticket": "ITEM-2", "type": "check_end", "checkout": "co1", "head": "abc1234", "pid": 100, "agent": "docs-agent", "label": "01-docs-agent", "exit": 0, "seconds": 600}
+{"v": 1, "t": "2026-12-01T14:00:00Z", "ticket": "ITEM-2", "type": "done", "checkout": "co1", "head": "abc1234", "pid": 100, "flags": 1}
+not json
