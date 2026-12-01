@@ -53,13 +53,13 @@ Then the script prints `DONE`, and you test.
   `.git/agents-results/`. The Implementer check needs a result for HEAD,
   the code before the agent's change. That is the code the last check
   tested, so it reads the stored result instead of running every test on
-  HEAD again. It reuses a result only for the same tree and the same test
-  commands and output patterns; on a miss it runs HEAD in a temporary
-  checkout, as before. Every 5th reuse runs HEAD for real anyway and
-  compares; a difference prints a WARN line, the real run counts, and the
-  difference goes to `.git/agents-results/mismatches.log`. Set
-  `REUSE_BEFORE=0` in `.agents/local/implementer-agent.sh` to always run
-  HEAD. The stored result comes from the working checkout, not a clean
+  HEAD again, when `REUSE_BEFORE=1` is set in
+  `.agents/local/implementer-agent.sh` (the default, 0, always runs HEAD).
+  It reuses a result only for the same tree and the same test commands and
+  output patterns; on a miss it runs HEAD in a temporary checkout, as
+  before. Every 5th reuse runs HEAD for real anyway and compares; a
+  difference prints a WARN line, the real run counts, and the difference
+  goes to `.git/agents-results/mismatches.log`. The stored result comes from the working checkout, not a clean
   one, so a test that depends on a file git doesn't track can pass here
   and fail in CI: CI is the clean-checkout run.
 - **Docs before Verify.** Implementer-Agent may not edit docs, so a

@@ -66,9 +66,12 @@ PREPARE_CMD='if [ -d "$REPO_DIR/node_modules" ]; then cp -al "$REPO_DIR/node_mod
 # <!-- TAILOR: reuse of a stored result for HEAD. 1 reads the result an
 # earlier check (Test-Agent's, or this one's) stored for the same tree and
 # the same test settings, instead of running every test on HEAD again. 0
-# always runs HEAD. Even with 1, every REUSE_CHECK_EVERY-th reuse runs HEAD
-# for real and compares, so a stored result that has gone wrong shows up. -->
-REUSE_BEFORE=1
+# (the default) always runs HEAD. The store is a file anyone who can run
+# commands in the checkout can edit, so turn it on only where the pipeline's
+# own checks wrote it. Even with 1, every REUSE_CHECK_EVERY-th reuse runs
+# HEAD for real and compares, so a stored result that has gone wrong shows
+# up. -->
+REUSE_BEFORE=0
 REUSE_CHECK_EVERY=5
 
 # Project settings. A value set in .agents/local/implementer-agent.sh replaces the one
@@ -298,7 +301,7 @@ fi
 if [ "$static" -eq 1 ]; then
   echo
   echo "Static checks only. ticket.sh runs the tests and checks your claims against them."
-  finish implementer-agent
+  finish "implementer-agent static"
 fi
 if [ "$fail" -ne 0 ]; then
   echo

@@ -179,7 +179,7 @@ fi
 if [ "$static" -eq 1 ]; then
   echo
   echo "Static checks only. ticket.sh runs the tests and checks your report against them."
-  finish "Test-Agent"
+  finish "Test-Agent static"
 fi
 if [ "$fail" -ne 0 ]; then
   echo

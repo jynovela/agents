@@ -82,15 +82,16 @@ changed:". Security-Agent reviews every new package.
 .agents/skills/implementer-agent/tools/implementer-run.sh tests       # Restarts the app, runs all tests, saves a numbered log
 .agents/skills/implementer-agent/tools/implementer-run.sh files       # Files you changed, with lines added and removed
 .agents/skills/implementer-agent/tools/implementer-run.sh handoffs    # What your change hands to Lint, API, Docs, Security, Review
-.agents/skills/implementer-agent/check.sh --static agent-report.md main   # Required: run it last
+.agents/skills/implementer-agent/check.sh agent-report.md main   # Required: run it last
 ```
 
-Run the check with `--static`. It checks your report's format, your branch,
-fenced files, dependency files, your plan, secrets, and the lint guard, in
-seconds, without running tests. Don't run the full check yourself: after
-you finish, the pipeline runs it once. The full check gets a result for the
-committed code, to prove each test failed before your change, and runs
-every test on your code now. It fails if a
+The check script gets a result for the committed code, to prove each test
+failed before your change, and runs every test on your code now. When the
+task says to run it with `--static`, as the ticket pipeline does, add
+`--static` after `check.sh`: it then checks only your report's format, your
+branch, fenced files, dependency files, your plan, secrets, and the lint
+guard, in seconds, and the pipeline runs the full check once after you.
+The full check fails if a
 result in your report doesn't match its run, if your evidence isn't a line
 from a log of your code as it is now, if you changed a fenced file or a file
 that isn't in your plan, if your code checks whether it's under test, if a
@@ -241,11 +242,12 @@ Do every step, in order. Each step fills a part of the report.
     `- <agent>: not needed | <why>`. For "needed", name the first line or
     lint error the helper printed.
 12. Save your report to `agent-report.md` and run
-    `.agents/skills/implementer-agent/check.sh --static agent-report.md main` (or the base
-    branch the task names). Fix what it reports and rerun until it passes.
-    If you edit code to fix it, go back to step 9. Then put its last line
-    under "Verify:" and save again. If you are on a retry, the full check's
-    output is in the file the task names: fix every FAIL line in it.
+    `.agents/skills/implementer-agent/check.sh agent-report.md main` (or the base branch
+    the task names; with `--static` when the task says so). Fix what it
+    reports and rerun until it passes. If you edit code to fix it, go back
+    to step 9. Then put its last line under "Verify:" and save again. If you
+    are on a retry, the full check's output is in the file the task names:
+    fix every FAIL line in it.
 13. Stop the app with the stop command from **Dev environment**.
 
 If you stopped in step 2, 3, or 5, write "Not run (stopped)" under every

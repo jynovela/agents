@@ -795,7 +795,7 @@ reuse_project() {
 }
 impl_check() { out="$(CASE=pass .agents/skills/implementer-agent/check.sh "$@" agent-report.md main 2>&1)"; }
 
-reuse_project
+reuse_project "REUSE_BEFORE=1"
 impl_check
 expect "reuse: stored HEAD result" pass "" "$?" "$out"
 if echo "$out" | grep -q 'Reused the result stored' && [ "$(before_runs)" = 0 ]; then
@@ -805,13 +805,13 @@ else
 fi
 cd "$tmp" || exit 1
 
-reuse_project "REUSE_BEFORE=0"
+reuse_project
 impl_check
-expect "reuse off" pass "" "$?" "$out"
-[ "$(before_runs)" = 1 ] && ok "reuse off: HEAD ran" || say_fail "reuse off: HEAD should run once, ran $(before_runs)"
+expect "reuse off (the default)" pass "" "$?" "$out"
+[ "$(before_runs)" = 1 ] && ok "reuse off by default: HEAD ran" || say_fail "reuse off by default: HEAD should run once, ran $(before_runs)"
 cd "$tmp" || exit 1
 
-reuse_project "REUSE_CHECK_EVERY=1"
+reuse_project "REUSE_BEFORE=1; REUSE_CHECK_EVERY=1"
 impl_check
 expect "spot check" pass "" "$?" "$out"
 if [ "$(before_runs)" = 1 ] && ! echo "$out" | grep -q 'WARN: the stored result'; then
@@ -821,7 +821,7 @@ else
 fi
 cd "$tmp" || exit 1
 
-reuse_project "REUSE_CHECK_EVERY=1"
+reuse_project "REUSE_BEFORE=1; REUSE_CHECK_EVERY=1"
 f="$(git rev-parse --git-path agents-results)/$(git rev-parse 'HEAD^{tree}')-$(.agents/skills/implementer-agent/tools/implementer-run.sh selection).txt"
 sed 's/^ACCEPT_RESULT FAIL test_c1_adds_item$/ACCEPT_RESULT PASS test_c1_adds_item/' "$f" > "$f.new" && mv "$f.new" "$f"
 impl_check
@@ -836,6 +836,7 @@ cd "$tmp" || exit 1
 reuse_project
 impl_check --static
 expect "implementer --static" pass "" "$?" "$out"
+echo "$out" | tail -1 | grep -qx 'implementer-agent static checks: passed' && ok "implementer --static: its own last line" || say_fail "implementer --static should end \"implementer-agent static checks: passed\""
 [ "$(all_runs)" = 0 ] && ok "implementer --static: no tests ran" || say_fail "implementer --static ran tests: $(all_runs)"
 mkdir -p tests && echo "x" > tests/extra_test.py
 impl_check --static
@@ -856,6 +857,7 @@ test_report PASS
 rm -f "$STUB_COUNT"
 out="$(CASE=pass .agents/skills/test-agent/check.sh --static agent-report.md 2>&1)"
 expect "test-agent --static" pass "" "$?" "$out"
+echo "$out" | tail -1 | grep -qx 'Test-Agent static checks: passed' && ok "test-agent --static: its own last line" || say_fail "test-agent --static should end \"Test-Agent static checks: passed\""
 [ "$(all_runs)" = 0 ] && ok "test-agent --static: no tests ran" || say_fail "test-agent --static ran tests: $(all_runs)"
 sed 's/^Mode: Verify$/Mode: Later/' agent-report.md > r.tmp && mv r.tmp agent-report.md
 out="$(CASE=pass .agents/skills/test-agent/check.sh agent-report.md 2>&1)"
