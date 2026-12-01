@@ -160,7 +160,13 @@ print_next() {
   echo "NEXT: $agent"
   [ -n "$mode" ] && echo "MODE: $mode"
   decision="$(get decision)"
-  echo "PROMPT: $(prompt_for "$step")${decision:+ The person answered the last stop: \"$decision\". Follow that answer.} Save your report to $out in the project root and run your check script before you finish."
+  # Agents whose check runs the test suites run only its static part; "done"
+  # runs the full check once. See "Stored results" in pipeline.md.
+  checkrun="run your check script before you finish."
+  case "$agent" in
+    test-agent|implementer-agent) checkrun="run your check script with --static before you finish. Don't run the full check: ticket.sh runs it, with the tests, once you call done." ;;
+  esac
+  echo "PROMPT: $(prompt_for "$step")${decision:+ The person answered the last stop: \"$decision\". Follow that answer.} Save your report to $out in the project root and $checkrun"
   if [ "$(get tries)" -gt 0 ]; then
     echo "RETRY: this agent's last try failed its check. Add this to the prompt: Your last try failed the check. Read $(get last_check), fix what it lists, and save $out again."
   fi

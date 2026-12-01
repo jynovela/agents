@@ -2,13 +2,19 @@
 # Deterministic checks for an Implementer-Agent run. Run from the repo root
 # after the agent finishes, before anything is committed.
 #
-# Usage: .agents/skills/implementer-agent/check.sh agent-report.md [base]
+# Usage: .agents/skills/implementer-agent/check.sh [--static] agent-report.md [base]
 #   base: the main branch the ticket branch came from (default: main).
+#   --static: run only the checks that need no test run (report format,
+#   branch, fences, dependencies, plan, secrets, lint guard), in seconds.
+#   The agent runs this; ticket.sh runs the full check once afterwards.
 #
-# It reruns the acceptance and unit tests twice: once on the committed code
-# (HEAD, before the agent's change) in a temporary worktree, and once on the
-# code as it is now. It needs the app's port free while it runs, and leaves
-# the app running only if it was running before.
+# The full check needs a result for the committed code (HEAD, before the
+# agent's change). It reuses the result an earlier check stored for that
+# exact code and those test settings, and otherwise runs the acceptance and
+# unit tests on HEAD in a temporary worktree. Then it runs them on the code
+# as it is now. When a static check fails, no tests run. It needs the app's
+# port free while it runs, and leaves the app running only if it was
+# running before.
 #
 # Exit code 0 means all checks passed. Any failure prints FAIL and exits 1.
 # Failing tests alone don't fail this script, as long as the report says so.
@@ -57,6 +63,17 @@ FAIL_LINE='FAIL|ERROR'
 # Set it to '' when nothing is needed. -->
 PREPARE_CMD='if [ -d "$REPO_DIR/node_modules" ]; then cp -al "$REPO_DIR/node_modules" . 2>/dev/null || { rm -rf node_modules; cp -a "$REPO_DIR/node_modules" .; }; fi'
 
+# <!-- TAILOR: reuse of a stored result for HEAD. 1 reads the result an
+# earlier check (Test-Agent's, or this one's) stored for the same tree and
+# the same test settings, instead of running every test on HEAD again. 0
+# (the default) always runs HEAD. The store is a file anyone who can run
+# commands in the checkout can edit, so turn it on only where the pipeline's
+# own checks wrote it. Even with 1, every REUSE_CHECK_EVERY-th reuse runs
+# HEAD for real and compares, so a stored result that has gone wrong shows
+# up. -->
+REUSE_BEFORE=0
+REUSE_CHECK_EVERY=5
+
 # Project settings. A value set in .agents/local/implementer-agent.sh replaces the one
 # in this script. install.sh never changes that file.
 if [ -f .agents/local/implementer-agent.sh ]; then . .agents/local/implementer-agent.sh; fi
@@ -67,10 +84,12 @@ TEST_AWARE='unittest|pytest|test_c[0-9]|test-token|PYTEST_CURRENT_TEST|sys\.modu
 
 LOG_DIR='logs/implementer'
 
+static=0
+if [ "${1:-}" = "--static" ]; then static=1; shift; fi
 report="${1:-}"
 base="${2:-main}"
 if [ -z "$report" ]; then
-  echo "Usage: .agents/skills/implementer-agent/check.sh agent-report.md [base]"
+  echo "Usage: .agents/skills/implementer-agent/check.sh [--static] agent-report.md [base]"
   exit 1
 fi
 
@@ -279,6 +298,17 @@ else
   say_fail "lint-guard didn't finish. Its last line: $(echo "$out" | tail -1)"
 fi
 
+if [ "$static" -eq 1 ]; then
+  echo
+  echo "Static checks only. ticket.sh runs the tests and checks your claims against them."
+  finish "implementer-agent static"
+fi
+if [ "$fail" -ne 0 ]; then
+  echo
+  echo "== Tests: not run. Fix the FAIL lines above first; the tests run once they pass."
+  finish implementer-agent
+fi
+
 # Fails if a helper run in folder $2 didn't finish or the app didn't start.
 check_run() {
   if ! echo "$1" | tail -1 | grep -q '^RUN_DONE$'; then
@@ -307,26 +337,57 @@ fi
 
 echo "== Tests on the committed code (HEAD), before the change"
 before=""
-repo_dir="$(pwd)"
-wt="$(mktemp -d)"
-if git worktree add -q --detach "$wt" HEAD >/dev/null 2>&1; then
-  if [ -n "$PREPARE_CMD" ]; then
-    out="$(cd "$wt" && export REPO_DIR="$repo_dir" && eval "$PREPARE_CMD" 2>&1)" \
-      || say_fail "PREPARE_CMD failed in the temporary checkout. Its last line: $(echo "$out" | tail -1)"
+head_tree="$(git rev-parse -q --verify 'HEAD^{tree}' 2>/dev/null)"
+selection="$("$helper" selection 2>/dev/null)"
+stored=""
+[ "$REUSE_BEFORE" = 1 ] && stored="$(results_load "$head_tree" "$selection")"
+spot=0
+if [ -n "$stored" ]; then
+  rdir="$(results_dir)"
+  hits=$(( $(cat "$rdir/hits" 2>/dev/null || echo 0) + 1 ))
+  echo "$hits" > "$rdir/hits"
+  every="${REUSE_CHECK_EVERY:-5}"
+  if [ "$every" -gt 0 ] 2>/dev/null && [ $((hits % every)) -eq 0 ]; then
+    spot=1
+    echo "  Stored result found ($(echo "$stored" | sed -n '1s/^SAVED_BY //p')), but this is reuse $hits, and 1 reuse in $every runs HEAD for real and compares."
+  else
+    before="$stored"
+    echo "  Reused the result stored for this code and these test settings ($(echo "$stored" | sed -n '1s/^SAVED_BY //p')). No tests ran on HEAD."
   fi
-  before="$(cd "$wt" && "$helper" raw 2>&1)"
-  check_run "$before" "$wt"
-  (cd "$wt" && "$helper" stop >/dev/null 2>&1)
-  git worktree remove --force "$wt" >/dev/null 2>&1
-else
-  say_fail "could not check out HEAD in a temporary worktree"
 fi
-rm -rf "$wt"
+if [ -z "$before" ]; then
+  repo_dir="$(pwd)"
+  wt="$(mktemp -d)"
+  if git worktree add -q --detach "$wt" HEAD >/dev/null 2>&1; then
+    if [ -n "$PREPARE_CMD" ]; then
+      out="$(cd "$wt" && export REPO_DIR="$repo_dir" && eval "$PREPARE_CMD" 2>&1)" \
+        || say_fail "PREPARE_CMD failed in the temporary checkout. Its last line: $(echo "$out" | tail -1)"
+    fi
+    before="$(cd "$wt" && "$helper" raw 2>&1)"
+    check_run "$before" "$wt"
+    (cd "$wt" && "$helper" stop >/dev/null 2>&1)
+    git worktree remove --force "$wt" >/dev/null 2>&1
+  else
+    say_fail "could not check out HEAD in a temporary worktree"
+  fi
+  rm -rf "$wt"
+  if ! echo "$before" | grep -q '^START_FAILED'; then
+    results_save "$head_tree" "$selection" "$before" "implementer-agent check on HEAD"
+  fi
+  if [ "$spot" -eq 1 ] && [ "$(results_core "$stored")" != "$(results_core "$before")" ]; then
+    echo "  WARN: the stored result for HEAD differs from the real run. The real run counts. Differences (< stored, > real):"
+    diff <(results_core "$stored") <(results_core "$before") | grep -E '^[<>]' | sed 's/^/    /'
+    echo "$(date -u '+%Y-%m-%dT%H:%M:%SZ') tree $head_tree: stored and real results differ" >> "$(results_dir)/mismatches.log"
+  fi
+fi
 echo "$before" | grep -E '^(ACCEPT_RESULT|UNIT_SUMMARY)' | sed 's/^/  /'
 
 echo "== Tests on the code now"
 after="$("$helper" raw 2>&1)"
 check_run "$after" "the repo"
+if ! echo "$after" | grep -q '^START_FAILED'; then
+  results_save "$(worktree_tree)" "$selection" "$after" "implementer-agent check"
+fi
 echo "$after" | grep -E '^(ACCEPT_RESULT|UNIT_SUMMARY)' | sed 's/^/  /'
 if [ "$was_up" -eq 1 ]; then
   [ -n "$DEV_START" ] && eval "$DEV_START" >/dev/null 2>&1

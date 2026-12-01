@@ -17,6 +17,8 @@
 #   stop      Stop the app and wait until it no longer answers.
 #   hash      Print a fingerprint of the current code change. Each log holds
 #             the fingerprint of the code it ran.
+#   selection Print a hash of the test commands and output patterns. The
+#             check script reuses a stored result only when it matches.
 #
 # Written for bash 3.2 (macOS) as well as newer bash.
 
@@ -313,8 +315,11 @@ case "${1:-}" in
   handoffs) cmd_handoffs ;;
   lintfixed) cmd_lintfixed ;;
   hash) code_hash ;;
+  selection)
+    # Same order and form as results_selection in .agents/shared/lib.sh.
+    printf '%s\n' "$ACCEPT_CMD" "$UNIT_CMD" "$RAN_PATTERN" "$FAIL_PATTERN" "$UNIT_FAIL_PATTERN" | git hash-object --stdin ;;
   *)
-    echo "Usage: .agents/skills/implementer-agent/tools/implementer-run.sh tests|files|handoffs|raw|hash" >&2
+    echo "Usage: .agents/skills/implementer-agent/tools/implementer-run.sh tests|files|handoffs|raw|hash|selection" >&2
     exit 2
     ;;
 esac

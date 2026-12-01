@@ -68,7 +68,7 @@ Handoffs:
 # 1. The whole order, with Lint-Agent called by the Implementer's handoff.
 proj="$tmp/happy"; new_project "$proj"
 out="$(t start ITEM-1 --api)";                    expect "start" "NEXT: api-agent" "$out"; expect "start" "MODE: design" "$out"
-out="$(agent 'Mode: design')";                    expect "after api design" "NEXT: test-agent" "$out"
+out="$(agent 'Mode: design')";                    expect "after api design" "NEXT: test-agent" "$out"; expect "test-agent prompt" "run your check script with --static" "$out"
 out="$(agent 'Mode: Write')";                     expect "after write" "NEXT: implementer-agent" "$out"
 out="$(agent "$IMPL_OK")";                        expect "after implement" "NEXT: lint-agent" "$out"
 out="$(agent 'lint')";                            expect "after lint" "NEXT: docs-agent" "$out"
@@ -80,6 +80,8 @@ expect "end flags" "Review-Agent approved with comments" "$out"
 expect "end flags" "Security-Agent's result is REVIEW" "$out"
 [ "$(git -C "$proj" rev-parse --abbrev-ref HEAD)" = "ticket/item-1" ] || say_fail "happy: not on branch ticket/item-1"
 [ "$(git -C "$proj" log --oneline main..HEAD | wc -l | tr -d ' ')" = "5" ] || say_fail "happy: expected 5 commits, one per agent that changed files"
+# The agents run --static; ticket.sh's own check is always the full one.
+grep -l -- '--static' "$proj"/.runs/ITEM-1/*.check.txt > /dev/null 2>&1 && say_fail "happy: ticket.sh passed --static to a check"
 [ -z "$(git -C "$proj" status --porcelain)" ] || say_fail "happy: the tree isn't clean at the end"
 git -C "$proj" log --format=%s main..HEAD | grep -q '^ITEM-1: test-agent (write)$' || say_fail "happy: commit message for the write step is missing"
 [ -f "$proj/.runs/ITEM-1/03-implementer-agent.md" ] || say_fail "happy: the Implementer's report wasn't saved"

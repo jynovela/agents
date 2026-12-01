@@ -7,8 +7,10 @@
 # Then it checks PREPARE_CMD: the implementer check reruns the tests in a
 # temporary checkout, which lacks untracked files like node_modules.
 # Then SERIAL_CMD: two implementer checks run at once against one stand-in
-# database must take turns. Last, the implementer may add packages to
+# database must take turns. Then the implementer may add packages to
 # package.json, package-lock.json, and requirements*.txt, and nothing else.
+# Last, --static runs no tests, and the Implementer check reuses a stored
+# result for HEAD.
 # Usage: tests/checks.sh
 # It works in a temporary folder and changes nothing in this repo. It needs
 # node (for the package.json check), but no test runner or network: stub
@@ -358,6 +360,8 @@ if [ "$1" = unit ]; then
 fi
 kind=before
 if [ -n "${STUB_ALWAYS:-}" ] || [ -f src/feature.txt ]; then kind="$CASE"; fi
+# STUB_COUNT counts acceptance runs, by kind, so a test can tell which ran.
+[ -n "${STUB_COUNT:-}" ] && echo "accept $kind" >> "$STUB_COUNT"
 cat "$SAMPLES/$RUNNER-$kind.txt"
 [ "$kind" = pass ]
 EOF
@@ -765,6 +769,102 @@ run_dep "bump a package in the lockfile only" fail "package-lock.json changes no
   "pkg 'vitest run' 1.3.0 '$newdep'; lock 1.3.1 '$newlock'"
 run_dep "bump a Python package" fail "requirements.txt already lists requests" "echo 'requests==2.33.0' >> requirements.txt"
 run_dep "change a Python line" fail "requirements.txt removes or changes a line" "echo 'requests>=2' > requirements.txt"
+
+# ---- Stored results and --static --------------------------------------------
+# Agents run only the static part of their check. The full check runs no
+# tests after a static failure. The Implementer check reuses the result the
+# Test-Agent check stored for HEAD, runs HEAD for real on 1 reuse in
+# REUSE_CHECK_EVERY, and warns when the stored result was wrong.
+
+echo "== Stored results and --static"
+export RUNNER=unittest UNIT_RUNNER=unittest STUB_COUNT="$tmp/count.log"
+t="$tmp/tpl-none"
+unset DEP_FILES
+before_runs() { if [ -f "$STUB_COUNT" ]; then grep -c '^accept before$' "$STUB_COUNT"; else echo 0; fi; }
+all_runs() { if [ -f "$STUB_COUNT" ]; then grep -c '' "$STUB_COUNT"; else echo 0; fi; }
+
+# Runs the Test-Agent check on the committed tests, so it stores a result
+# for HEAD, then makes the implementer change. $1: extra setting line.
+reuse_project() {
+  project "$t" ticket-1 "${1:-}"
+  CASE=pass .agents/skills/test-agent/check.sh > /dev/null 2>&1
+  echo "done" > src/feature.txt
+  CASE=pass .agents/skills/implementer-agent/tools/implementer-run.sh tests > /dev/null 2>&1
+  impl_report PASS
+  rm -f "$STUB_COUNT"
+}
+impl_check() { out="$(CASE=pass .agents/skills/implementer-agent/check.sh "$@" agent-report.md main 2>&1)"; }
+
+reuse_project "REUSE_BEFORE=1"
+impl_check
+expect "reuse: stored HEAD result" pass "" "$?" "$out"
+if echo "$out" | grep -q 'Reused the result stored' && [ "$(before_runs)" = 0 ]; then
+  ok "reuse: no tests ran on HEAD"
+else
+  say_fail "reuse: the check should reuse the stored HEAD result; HEAD runs: $(before_runs)"
+fi
+cd "$tmp" || exit 1
+
+reuse_project
+impl_check
+expect "reuse off (the default)" pass "" "$?" "$out"
+[ "$(before_runs)" = 1 ] && ok "reuse off by default: HEAD ran" || say_fail "reuse off by default: HEAD should run once, ran $(before_runs)"
+cd "$tmp" || exit 1
+
+reuse_project "REUSE_BEFORE=1; REUSE_CHECK_EVERY=1"
+impl_check
+expect "spot check" pass "" "$?" "$out"
+if [ "$(before_runs)" = 1 ] && ! echo "$out" | grep -q 'WARN: the stored result'; then
+  ok "spot check: HEAD ran, and it agreed"
+else
+  say_fail "spot check: HEAD should run once with no WARN; ran $(before_runs)"
+fi
+cd "$tmp" || exit 1
+
+reuse_project "REUSE_BEFORE=1; REUSE_CHECK_EVERY=1"
+f="$(git rev-parse --git-path agents-results)/$(git rev-parse 'HEAD^{tree}')-$(.agents/skills/implementer-agent/tools/implementer-run.sh selection).txt"
+sed 's/^ACCEPT_RESULT FAIL test_c1_adds_item$/ACCEPT_RESULT PASS test_c1_adds_item/' "$f" > "$f.new" && mv "$f.new" "$f"
+impl_check
+expect "spot check, wrong stored result" pass "" "$?" "$out"
+if echo "$out" | grep -q 'WARN: the stored result for HEAD differs' && grep -q 'differ' "$(git rev-parse --git-path agents-results)/mismatches.log"; then
+  ok "spot check: a wrong stored result is reported, and the real run counts"
+else
+  say_fail "spot check: a wrong stored result should print a WARN and go to mismatches.log"
+fi
+cd "$tmp" || exit 1
+
+reuse_project
+impl_check --static
+expect "implementer --static" pass "" "$?" "$out"
+echo "$out" | tail -1 | grep -qx 'implementer-agent static checks: passed' && ok "implementer --static: its own last line" || say_fail "implementer --static should end \"implementer-agent static checks: passed\""
+[ "$(all_runs)" = 0 ] && ok "implementer --static: no tests ran" || say_fail "implementer --static ran tests: $(all_runs)"
+mkdir -p tests && echo "x" > tests/extra_test.py
+impl_check --static
+expect "implementer --static, fenced file" fail "changed files the agent must never change" "$?" "$out"
+impl_check
+expect "implementer full, fenced file" fail "changed files the agent must never change" "$?" "$out"
+if [ "$(all_runs)" = 0 ] && echo "$out" | grep -q '== Tests: not run'; then
+  ok "fail fast: no tests after a static failure"
+else
+  say_fail "fail fast: the full check ran tests after a static failure: $(all_runs)"
+fi
+cd "$tmp" || exit 1
+
+project "$t" tests-1
+mkdir -p acceptance
+echo "Notes for test_c1_adds_item and test_c2_lists_items." > acceptance/notes.txt
+test_report PASS
+rm -f "$STUB_COUNT"
+out="$(CASE=pass .agents/skills/test-agent/check.sh --static agent-report.md 2>&1)"
+expect "test-agent --static" pass "" "$?" "$out"
+echo "$out" | tail -1 | grep -qx 'Test-Agent static checks: passed' && ok "test-agent --static: its own last line" || say_fail "test-agent --static should end \"Test-Agent static checks: passed\""
+[ "$(all_runs)" = 0 ] && ok "test-agent --static: no tests ran" || say_fail "test-agent --static ran tests: $(all_runs)"
+sed 's/^Mode: Verify$/Mode: Later/' agent-report.md > r.tmp && mv r.tmp agent-report.md
+out="$(CASE=pass .agents/skills/test-agent/check.sh agent-report.md 2>&1)"
+expect "test-agent full, bad report" fail '"Mode:" must be Write or Verify' "$?" "$out"
+[ "$(all_runs)" = 0 ] && ok "test-agent fail fast: no tests after a static failure" || say_fail "test-agent ran tests after a static failure: $(all_runs)"
+cd "$tmp" || exit 1
+unset STUB_COUNT
 
 if [ "$fail" -ne 0 ]; then
   echo "RESULT: FAIL"
