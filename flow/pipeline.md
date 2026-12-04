@@ -89,6 +89,16 @@ Then the script prints `DONE`, and you test.
   script never merges or pushes anything else. Only step 8 deploys, to
   staging, through Build-Agent's own rules.
 
+## After DONE: landing
+
+`ticket.sh` stops at a branch you can test. Merging it into `main` is
+yours, or your project's land script's, like `dev/land.sh`. When the
+project turns on the tracker sync, that land script runs
+`.agents/flow/tracker.sh landed` right after its push, which moves the
+ticket's Linear issue to Done. A nightly `tracker.sh reconcile` lists any
+landed ticket still open and any reverted one still Done. It's off by
+default. See `.agents/setup/tracker.md`.
+
 ## Where things are
 
 | Path | What |
