@@ -88,6 +88,9 @@ untested.
 10. **Optional: build records for retros.** Follow [retro.md](retro.md) to
     copy each ticket's records out of the checkout, with secrets removed,
     so a retro can look back at where the time went. Off by default.
+11. **Optional: close Linear tickets when they land.** Follow
+    [tracker.md](tracker.md) so your land script moves each landed ticket
+    to Done, and a nightly job lists any that drifted. Off by default.
 
 ## Commit the setup yourself
 

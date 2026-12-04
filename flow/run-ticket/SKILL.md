@@ -69,7 +69,8 @@ the agent it names, call the script again, and do what it prints. Read
 
    ## What you do next
    <on DONE: test the branch, on staging if it was deployed. Then push,
-   merge, and release it yourself.>
+   merge, and release it yourself. If the project lands with a land
+   script, its tracker step closes the ticket; don't close it by hand.>
    <on ASK: what the script asked, and the file it named>
    <on an ASK from a failed check: the FAIL line from that check file,
    quoted, and what the check does that a run by hand doesn't, like a cold

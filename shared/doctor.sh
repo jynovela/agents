@@ -178,6 +178,25 @@ if [ -n "$retro_cmd" ]; then
   esac
 fi
 
+# The optional tracker sync (.agents/setup/tracker.md): when it's turned on,
+# check the settings, the land script and the API key now, not at the first land.
+tracker_on="$( (TRACKER=""; [ -f .agents/local/tracker.sh ] && . .agents/local/tracker.sh >/dev/null 2>&1; printf '%s' "$TRACKER") )"
+if [ -n "$tracker_on" ] && [ -x .agents/flow/tracker.sh ]; then
+  echo "== Tracker sync"
+  if [ -z "${LINEAR_API_KEY:-}" ]; then
+    land_script="$( (TRACKER_LAND_SCRIPT=""; . .agents/local/tracker.sh >/dev/null 2>&1; printf '%s' "$TRACKER_LAND_SCRIPT") )"
+    if [ -n "$land_script" ] && ! grep -qsF '.agents/flow/tracker.sh landed' "$land_script"; then
+      say_fail "$land_script doesn't call .agents/flow/tracker.sh landed, so landing won't close tickets. See .agents/setup/tracker.md."
+    fi
+    echo "WARN: TRACKER is on, but LINEAR_API_KEY isn't set here, so doctor can't check the API. The machine that lands, and the nightly reconcile, need it."
+  elif tracker_out="$(.agents/flow/tracker.sh check 2>&1 < /dev/null)"; then
+    echo "$tracker_out" | grep '^TRACKER READY'
+  else
+    echo "$tracker_out" | grep '^TRACKER FAILED' | sed 's/^TRACKER FAILED: /FAIL: tracker: /'
+    fail=1
+  fi
+fi
+
 if [ "$fail" -ne 0 ]; then
   echo "RESULT: FAIL"
   exit 1
