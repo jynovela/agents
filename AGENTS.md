@@ -150,3 +150,10 @@ read its file first and follow it.
 | user-flows | `.agents/skills/user-flows/SKILL.md` | Turns journeys, research, or a brief into flow files for Design-Agent; never edits existing flows |
 
 <!-- agents:end -->
+
+## Story cards
+
+This section is for this repo only. It sits after `agents:end`, so
+`install.sh` doesn't copy it into other projects.
+
+When something notable happens (a win, failure, surprise, dead end or real decision), and when work wraps up, send a story card with the story-capture skill. Never put private or employer data in it.
