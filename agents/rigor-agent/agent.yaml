@@ -2,5 +2,5 @@ kind: agent
 title: Rigor-Agent
 purpose: "Reviews an AI experiment plan before any data exists for the strongest reasons its conclusion could be wrong; each finding names a rule and a fix; never edits the plan"
 needs_commands:
-needs_tools:
+needs_tools: python3
 setup:

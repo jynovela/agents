@@ -18,6 +18,8 @@ proj="$tmp/proj"
 mkdir -p "$proj/.agents/shared" "$proj/.agents/skills/rigor-agent" "$proj/experiments/summary"
 cp "$root"/shared/*.sh "$proj/.agents/shared/"
 cp "$root/agents/rigor-agent/check.sh" "$proj/.agents/skills/rigor-agent/check.sh"
+mkdir -p "$proj/.agents/skills/rigor-agent/tools"
+cp "$root/agents/rigor-agent/tools/rigor-stats.py" "$proj/.agents/skills/rigor-agent/tools/"
 cp "$fx/plan.md" "$proj/experiments/summary/plan.md"
 git -C "$proj" init -q
 git -C "$proj" add -A
@@ -83,6 +85,15 @@ expect_fail "unknown rule" "unknown rule \"cost-too-high\""
 broken 's/ \| fix: record tokens and dollars per ticket for each arm//'
 expect_fail "finding without a fix" "R8: missing \"fix:\""
 
+broken 's/0\.64 or more/0.60 or more/'
+expect_fail "stats line typed, not copied" "the report says"
+
+broken 's/winrate-mde --n 100 ->/kappa --file \/etc\/hosts ->/'
+expect_fail "stats command not allowed" "stats command not allowed"
+
+broken '/^- python3 .*rigor-stats/d; s/^- underpowered: finding R3/- underpowered: no problem, because the sample looks fine/; s/^- R3 .*//'
+expect_fail "underpowered cleared without numbers" "no rigor-stats.py result backs it"
+
 broken '/^Limitations:/d'
 expect_fail "missing heading" "missing the heading \"Limitations:\""
 
@@ -102,6 +113,23 @@ broken 's/^Stakes: medium/Stakes: low/; s/^- R2 \| Fatal/- R2 | Major/; s/^- R3 
 expect_pass "low stakes lowers two rules"
 broken 's/^Stakes: medium/Stakes: low/'
 expect_fail "low stakes keeps Fatal on judge" "rule judge-is-contestant is Major at low stakes"
+
+# rigor-stats.py against textbook values.
+st="$root/agents/rigor-agent/tools/rigor-stats.py"
+stat_is() {
+  local got
+  got="$(python3 -I "$st" "${@:2}" 2>&1 | tail -1)"
+  echo "$got" | grep -qF -- "$1" && echo "ok: stats $2" || say_fail "rigor-stats.py ${*:2} printed \"$got\", expected \"$1\""
+}
+stat_is "RESULT: 194 pairs" winrate-n --target 0.6
+stat_is "win rate of 0.64 or more" winrate-mde --n 100
+stat_is "RESULT: 32 items" mean-n --sd-diff 1 --delta 0.5
+stat_is "interval 0.50 to 0.69" winrate-ci --wins 60 --losses 40
+printf 'a,a\na,b\nb,b\nb,b\na,a\n' > "$tmp/k.txt"
+stat_is "kappa 0.62, percent agreement 80" kappa --file "$tmp/k.txt"
+printf '1\n1\n1\n1\n' > "$tmp/d.txt"
+stat_is "mean difference 1, 95 percent bootstrap interval 1 to 1" mean-ci --file "$tmp/d.txt"
+python3 -I "$st" winrate-n --target 0.5 >/dev/null 2>&1 && say_fail "winrate-n accepted a target equal to the base" || echo "ok: stats rejects a target equal to the base"
 
 if [ "$fail" -ne 0 ]; then
   echo "RESULT: FAIL"

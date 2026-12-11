@@ -42,13 +42,16 @@ Rules checked:
 - reproducibility: dropped, over 8 findings
 - other-validity: no problem, because no other explanation fits better
 
+Stats:
+- python3 .agents/skills/rigor-agent/tools/rigor-stats.py winrate-mde --n 100 -> RESULT: 100 pairs can tell a win rate of 0.64 or more from 0.50 (alpha 0.05, power 0.8)
+
 Limitations:
 - L1: reason holds
 
 Findings:
 - R1 | Fatal | rule: leakage | experiments/summary/plan.md:30 | quote: `we used to tune the long prompt` | threatens: the short prompt is as good | problem: the long prompt was tuned on these items | fix: draw 100 new tickets
 - R2 | Fatal | rule: judge-is-contestant | experiments/summary/plan.md:38 | quote: `GPT-5 judges which summary` | threatens: the short prompt is as good | problem: both arms run on GPT-5 and nobody checks the judge | fix: use a judge from another family and check it against two people on 30 pairs
-- R3 | Fatal | rule: underpowered | experiments/summary/plan.md:46 | quote: `Count the wins.` | threatens: the decision rule | problem: no sample-size reasoning for a 55 of 100 threshold | fix: name the smallest difference that matters and size the sample for it
+- R3 | Fatal | rule: underpowered | experiments/summary/plan.md:46 | quote: `Count the wins.` | threatens: the decision rule | problem: 100 pairs can only tell a win rate of 0.64 from 0.50, so a 55 of 100 threshold is noise | fix: use 783 pairs, or set the threshold at 64 of 100
 - R4 | Major | rule: single-run | experiments/summary/plan.md:42 | quote: `One run per ticket` | threatens: the short prompt is as good | problem: outputs change between runs at temperature 0.7 | fix: run each ticket 3 times per arm
 - R5 | Major | rule: no-uncertainty | experiments/summary/plan.md:46 | quote: `Count the wins.` | threatens: the decision rule | problem: no interval on the win rate | fix: report a 95 percent interval on the paired win rate
 - R6 | Major | rule: rater-check | experiments/summary/plan.md:38 | quote: `GPT-5 judges which summary` | threatens: the short prompt is as good | problem: no agreement number between judge and people | fix: report kappa against two people on 30 pairs
