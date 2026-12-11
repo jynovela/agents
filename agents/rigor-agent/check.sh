@@ -57,7 +57,7 @@ fi
 # Rigor-Agent is review-only: the report is the only file it may write.
 check_scope "^$(rx_escape "$report")\$"
 check_secrets
-check_headings "$report" "### Rigor-Agent report" "Plan:" "Stakes:" "Verdict:" "Sections:" "Claim:" "Rules checked:" "Limitations:" "Findings:" "Security flags:" "Verify:"
+check_headings "$report" "### Rigor-Agent report" "Plan:" "Stakes:" "Verdict:" "Sections:" "Claim:" "Rules checked:" "Stats:" "Limitations:" "Findings:" "Security flags:" "Verify:"
 [ -f "$report" ] || finish "Rigor-Agent"
 
 # The lines under a heading, up to the next heading.
@@ -168,6 +168,38 @@ for rule in $RULES; do
     say_fail "write \"- $rule: finding R<n>\", \"- $rule: no problem, because <reason>\", or \"- $rule: dropped, over 8 findings\""
   fi
 done
+
+echo "== Stats lines match a rerun"
+stats_tool="$(dirname "$0")/tools/rigor-stats.py"
+prefix="python3 .agents/skills/rigor-agent/tools/rigor-stats.py "
+stats_n=0
+while IFS= read -r line; do
+  [ -n "$line" ] || continue
+  entry="$(echo "$line" | sed -E 's/^ *- *//; s/`//g')"
+  case "$entry" in
+    "$prefix"*) ;;
+    *) say_fail "stats line must start with \"$prefix\": ${entry:0:60}"; continue ;;
+  esac
+  cmd="${entry#"$prefix"}"
+  cmd="${cmd%% -> *}"
+  said="${entry#* -> }"
+  # Only the plan-mode commands, with numbers as values. Nothing else runs.
+  if ! echo "$cmd" | grep -Eq '^(winrate-n|winrate-mde|mean-n)( +--[a-z-]+ +[0-9.]+)+ *$'; then
+    say_fail "stats command not allowed: ${cmd:0:60}. Use winrate-n, winrate-mde, or mean-n with number values."
+    continue
+  fi
+  read -ra args <<< "$cmd"
+  got="$(python3 -I "$stats_tool" "${args[@]}" 2>&1 | tail -1)"
+  if [ "$got" = "$said" ]; then
+    echo "  OK  $cmd"
+    stats_n=$((stats_n + 1))
+  else
+    say_fail "\"$cmd\" prints \"$got\", the report says \"$said\""
+  fi
+done <<< "$(items 'Stats:')"
+if [ "$stats_n" -eq 0 ] && printf '%s\n' "$checked" | grep -Eq '^ *- *underpowered: *no problem'; then
+  say_fail "underpowered says no problem, but no rigor-stats.py result backs it"
+fi
 
 echo "== Every limitation was read"
 lims_plan="$(awk '/^## +Threats and limitations/ {f=1; next} /^## / {f=0} f' "$plan" | grep -oE '^ *- *L[0-9]+' | grep -oE 'L[0-9]+' || true)"
