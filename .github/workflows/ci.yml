@@ -49,3 +49,5 @@ jobs:
         run: tests/rigor-log.sh
       - name: Sample app builds
         run: examples/sample-app/setup.sh "$RUNNER_TEMP/itemctl-test"
+      - name: Experiment plans build
+        run: examples/experiment-plans/setup.sh "$RUNNER_TEMP/rigor-test"
