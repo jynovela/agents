@@ -1,0 +1,61 @@
+### Rigor-Agent report
+
+Plan: experiments/summary/plan.md
+
+Stakes: medium
+
+Verdict: NOT READY
+
+Sections:
+- Decision: present at line 3
+- Stakes: present at line 7
+- Claim: present at line 11
+- Decision rule: present at line 15
+- What would change my mind: present at line 19
+- Arms: present at line 23
+- Test items: present at line 28
+- Measures: present at line 32
+- Judges and raters: present at line 36
+- Runs: present at line 40
+- Analysis: present at line 44
+- Threats and limitations: present at line 48
+
+Claim:
+- Claim: the short prompt gives summaries as good as the long one at half the cost
+- Decision rule: use the short prompt unless it loses on more than 55 of 100 pairs
+
+Rules checked:
+- decision-rule: no problem, because line 17 says "Use the short prompt unless it loses on more than 55 of 100 pairs"
+- leakage: finding R1
+- confound: no problem, because line 24 and 25 differ only in the prompt
+- judge-is-contestant: finding R2
+- unblinded: no problem, because no human rates the outputs
+- underpowered: finding R3
+- single-run: finding R4
+- no-uncertainty: finding R5
+- forking-paths: no problem, because line 34 names one measure
+- rater-check: finding R6
+- position-bias: finding R7
+- metric-validity: no problem, because the measure is a judged win rate checked under R6
+- no-cost: finding R8
+- unrepresentative: no problem, because the items are real support tickets
+- reproducibility: dropped, over 8 findings
+- other-validity: no problem, because no other explanation fits better
+
+Limitations:
+- L1: reason holds
+
+Findings:
+- R1 | Fatal | rule: leakage | experiments/summary/plan.md:30 | quote: `we used to tune the long prompt` | threatens: the short prompt is as good | problem: the long prompt was tuned on these items | fix: draw 100 new tickets
+- R2 | Fatal | rule: judge-is-contestant | experiments/summary/plan.md:38 | quote: `GPT-5 judges which summary` | threatens: the short prompt is as good | problem: both arms run on GPT-5 and nobody checks the judge | fix: use a judge from another family and check it against two people on 30 pairs
+- R3 | Fatal | rule: underpowered | experiments/summary/plan.md:46 | quote: `Count the wins.` | threatens: the decision rule | problem: no sample-size reasoning for a 55 of 100 threshold | fix: name the smallest difference that matters and size the sample for it
+- R4 | Major | rule: single-run | experiments/summary/plan.md:42 | quote: `One run per ticket` | threatens: the short prompt is as good | problem: outputs change between runs at temperature 0.7 | fix: run each ticket 3 times per arm
+- R5 | Major | rule: no-uncertainty | experiments/summary/plan.md:46 | quote: `Count the wins.` | threatens: the decision rule | problem: no interval on the win rate | fix: report a 95 percent interval on the paired win rate
+- R6 | Major | rule: rater-check | experiments/summary/plan.md:38 | quote: `GPT-5 judges which summary` | threatens: the short prompt is as good | problem: no agreement number between judge and people | fix: report kappa against two people on 30 pairs
+- R7 | Major | rule: position-bias | experiments/summary/plan.md:38 | quote: `long-prompt summary shown first` | threatens: the short prompt is as good | problem: a fixed order tilts every pair | fix: judge each pair in both orders
+- R8 | Major | rule: no-cost | experiments/summary/plan.md:34 | quote: `Win rate of B against A.` | threatens: at half the cost | problem: the claim is about cost and nothing measures it | fix: record tokens and dollars per ticket for each arm
+
+Security flags:
+- None
+
+Verify: rigor-agent checks: passed

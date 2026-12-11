@@ -135,6 +135,7 @@ When asked to act as one of these agents, read its role file first and follow it
 | Lint-Agent | `.agents/skills/lint-agent/SKILL.md` | Makes lint pass on a branch's changed files without changing behavior; lists what it can't safely fix |
 | Planner-Agent | `.agents/skills/planner-agent/SKILL.md` | Turns a brief into tickets with testable acceptance criteria, in Linear Backlog or local drafts, then stops |
 | Review-Agent | `.agents/skills/review-agent/SKILL.md` | Reviews a branch against its ticket for correctness, scope, and design, and gives a verdict; never edits code |
+| Rigor-Agent | `.agents/skills/rigor-agent/SKILL.md` | Reviews an AI experiment plan before any data exists for the strongest reasons its conclusion could be wrong; each finding names a rule and a fix; never edits the plan |
 | Security-Agent | `.agents/skills/security-agent/SKILL.md` | Reviews a branch for security problems after the scanners run, and gives a result; never edits code |
 | Test-Agent | `.agents/skills/test-agent/SKILL.md` | Turns ticket acceptance criteria into tests against the running app, then verifies code with real results |
 

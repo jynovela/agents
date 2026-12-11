@@ -1,0 +1,1 @@
+../../agents/rigor-agent/claude.md
