@@ -7,7 +7,7 @@
 #   name:        a folder under agents/ or skills/, like docs-agent or user-flows.
 #
 # It writes, inside the project:
-#   .agents/skills/<name>/      SKILL.md, agent.yaml, check.sh, and tools/ when there are any
+#   .agents/skills/<name>/      SKILL.md, agent.yaml, check.sh, and tools/ and ref/ when there are any
 #   .agents/shared/             lib.sh, doctor.sh, and the checks every agent shares
 #   .agents/setup/              the setup guides and the files they tell you to copy
 #   .agents/flow/               ticket.sh, which runs one ticket through the agents in order,
@@ -151,6 +151,9 @@ for name in "$@"; do
   fi
   if [ -d "$src/tools" ]; then
     cp -R "$src/tools" "$dest/tools"
+  fi
+  if [ -d "$src/ref" ]; then
+    cp -R "$src/ref" "$dest/ref"
   fi
   if [ -f "$src/claude.md" ]; then
     rm -f "$target/.claude/agents/$name.md"

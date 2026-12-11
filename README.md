@@ -309,6 +309,7 @@ it, so the two can't drift apart.
 | Docs-Agent | Keeps Markdown docs in step with the code and flags API spec drift | Ready |
 | Review-Agent | Reviews a branch against its ticket and gives a verdict. Never edits code | Ready |
 | Security-Agent | Reviews a branch for security problems after the scanners run. Never edits code | Ready |
+| Rigor-Agent | Reviews an AI experiment plan before any data exists and names the strongest reasons its conclusion could be wrong. Never edits the plan | New: checks tested on a made-up plan, not yet run by a model |
 | Lint-Agent | Makes lint pass on a branch's changed files without changing behavior | Ready |
 | Build-Agent | Finds why the build fails and fixes build scripts only. Deploys to staging, never to production | Ready |
 
