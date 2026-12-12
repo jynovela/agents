@@ -1,0 +1,6 @@
+kind: skill
+title: experiment-plan
+purpose: "Writes an AI experiment plan with the person, then runs the Rigor-Agent loop: drafts fixes, keeps the findings log, and says when to stop"
+needs_commands:
+needs_tools: python3
+setup:

@@ -317,6 +317,7 @@ it, so the two can't drift apart.
 | ----- | ------------ | ------ |
 | `user-flows` | Turns journeys, research, or a brief into flow files for Design-Agent | Ready |
 | `design-system` | Sets up the project's design system once | Ready |
+| `experiment-plan` | Writes an AI experiment plan with you, then runs the Rigor-Agent review loop until the plan holds up | New: scripts tested, not yet run by a model |
 | `retro` | Looks back at the build records: where ticket time went, the top time sinks, at most three actions | New: tested on made-up records, not yet run by a model |
 
 "Ready" means the agent passed its checklist in `examples/sample-app/` on a

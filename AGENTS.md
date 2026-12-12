@@ -147,6 +147,7 @@ read its file first and follow it.
 | Skill | File | Purpose |
 | ----- | ---- | ------- |
 | design-system | `.agents/skills/design-system/SKILL.md` | Sets up the project's design system once in `design/system.md`: layout, type, color with checked contrast, components, form rules |
+| experiment-plan | `.agents/skills/experiment-plan/SKILL.md` | Writes an AI experiment plan with the person, then runs the Rigor-Agent loop: drafts fixes, keeps the findings log, and says when to stop |
 | retro | `.agents/skills/retro/SKILL.md` | Looks back at the build records: where ticket time went, the top time sinks with evidence, and at most three actions; every number from retro-analyze.sh |
 | user-flows | `.agents/skills/user-flows/SKILL.md` | Turns journeys, research, or a brief into flow files for Design-Agent; never edits existing flows |
 

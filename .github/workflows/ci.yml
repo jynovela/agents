@@ -45,5 +45,7 @@ jobs:
         run: tests/keep-tailored.sh
       - name: Rigor-Agent check catches broken reports
         run: tests/rigor-check.sh
+      - name: Findings log and stop rule follow the loop
+        run: tests/rigor-log.sh
       - name: Sample app builds
         run: examples/sample-app/setup.sh "$RUNNER_TEMP/itemctl-test"
