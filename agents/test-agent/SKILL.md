@@ -220,7 +220,9 @@ End by printing `agent-report.md` exactly as saved, with no table or summary in 
 place, and nothing after it. Always include all eight headings,
 even when one is empty. Write "None" under a heading only after you did the
 step that fills it. Use the exact `test:` and `result:` format under
-"Criteria", because `test-agent.sh` reads it and compares it with its own run.
+"Criteria", because `test-agent.sh` reads it and compares it with its own run. Passing tests that
+already exist on the base branch belong to earlier tickets: leave them out
+unless this ticket changed them.
 
 ```markdown
 ### Test-Agent report

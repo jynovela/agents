@@ -506,6 +506,27 @@ while IFS= read -r l; do
 done <<< "$(items "Test defects:")"
 [ "$hits" -eq 0 ] && echo "OK."
 
+echo "== Docs criteria"
+# Optional section. A criterion only a docs change can meet waits for
+# Docs-Agent, so it must fail now and name a docs file, never code.
+hits=0
+while IFS= read -r l; do
+  [ -n "$l" ] || continue
+  c="$(echo "$l" | sed -nE 's/^- (C[0-9]+) *\| *test: *[^ |]+ *\| *docs change: *`[^`:]+:[^`]+`.*/\1/p')"
+  f="$(echo "$l" | sed -nE 's/.*docs change: *`([^`:]+):.*/\1/p' | sed 's/^ *//; s/ *$//')"
+  if [ -z "$c" ]; then
+    say_fail "docs criterion line needs \"- C<n> | test: <name> | docs change: \`<file>: <change>\`\": ${l:0:70}"
+    hits=$((hits + 1))
+  elif ! echo "$f" | grep -Eq '\.md$|^docs/|(^|/)CHANGELOG'; then
+    say_fail "$c is listed under \"Docs criteria:\", but $f isn't a docs file. Only Markdown, docs/, and CHANGELOG changes go there."
+    hits=$((hits + 1))
+  elif ! echo "$claims" | grep -E "^- $(rx_escape "$c"):" | grep -q 'after: *FAIL'; then
+    say_fail "$c is listed under \"Docs criteria:\", but its criterion line doesn't say \"after: FAIL\""
+    hits=$((hits + 1))
+  fi
+done <<< "$(items "Docs criteria:")"
+[ "$hits" -eq 0 ] && echo "OK."
+
 echo "== Retry cap"
 runs="$(ls "$LOG_DIR"/run-*.log 2>/dev/null | wc -l | tr -d ' ')"
 max=$((2 + 3 * failing_before))

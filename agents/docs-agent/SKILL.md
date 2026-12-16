@@ -97,6 +97,11 @@ check first, then write "none found" in the report.
    it.
 8. Write your report.
 
+If the task says Implementer-Agent handed you docs criteria, read each line
+under "Docs criteria:" in the report it names, and make that docs change as
+part of step 4. It is a ticket criterion, so it counts as needed even when
+no code changed. List each one in your report.
+
 If nothing in the docs needs to change, say so and still write the full report.
 
 ## Writing rules

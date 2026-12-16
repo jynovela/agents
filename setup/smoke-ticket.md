@@ -17,8 +17,11 @@ first real ticket doesn't stop on a setup problem when no one is around.
   runs, and `<the health URL or command>` returns `<the exact healthy
   output, for example {"status":"ok"}>`.
 - C2: `<the project's main architecture or README doc>` has a line that
-  names the command that runs the acceptance tests:
-  `<the "Acceptance tests" command from AGENTS.md>`.
+  names the command that starts the app for development:
+  `<the "Start the app" command from AGENTS.md>`. Don't use the test
+  command here: a test that holds a test runner command, even as text to
+  search for, fails Test-Agent's check against tests that run the whole
+  suite.
 - C3 (only for a project with screen specs in `design/`): the screen
   `<a screen spec path>` shows the link `<link text>` to `<path>`, as that
   spec draws it.

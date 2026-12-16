@@ -446,6 +446,37 @@ got="$(tr '\n' '|' < "$tmp/captures.txt")"
 grep '"type":"capture"' "$proj/.runs/events.jsonl" | tail -n 1 | grep -q '"on":"done","exit":1' || say_fail "capture: the failed capture wasn't logged"
 echo "ok: retro capture at ASK and DONE"
 
+# A criterion only a docs change can meet waits for Docs-Agent: the run
+# doesn't stop after Implementer-Agent, Docs-Agent hears which criteria, and
+# Verify still sends the work back if the doc wasn't fixed.
+IMPL_DOCS='Stopped: None
+- C1: x | test: test_c1_x | before: FAIL | after: PASS | evidence: e
+- C2: README names the test command | test: test_c2_readme | before: FAIL | after: FAIL | evidence: e
+Test defects:
+- None
+
+Docs criteria:
+- C2 | test: test_c2_readme | docs change: `README.md: add the test command`
+
+Needs approval:
+- None
+
+Handoffs:
+- Lint-Agent: not needed | none'
+proj="$tmp/docs-crit"; new_project "$proj"
+t start ITEM-12 >/dev/null
+agent 'Mode: Write' >/dev/null
+out="$(agent "$IMPL_DOCS")";                      expect "docs criterion" "NEXT: docs-agent" "$out"
+expect "docs criterion prompt" "criteria that only a docs change can meet: C2" "$out"
+expect "docs criterion prompt" ".runs/ITEM-12/02-implementer-agent.md" "$out"
+case "$out" in *ASK:*) say_fail "docs criterion: the run asked instead of going on to Docs-Agent" ;; esac
+out="$(agent 'docs')";                            expect "docs criterion verify" "MODE: verify" "$out"
+out="$(agent '- C2 | result: FAIL | e' no)";      expect "docs criterion still failing" "NEXT: implementer-agent" "$out"
+# A failing criterion that isn't a docs criterion still asks.
+out="$(agent "$(echo "$IMPL_DOCS" | sed 's/^- C2 | test: test_c2_readme | docs change.*$/- None/')")"
+expect "plain failure still asks" "ASK: Implementer-Agent couldn't make every acceptance test pass" "$out"
+echo "ok: docs criteria wait for Docs-Agent"
+
 if [ "$fail" -ne 0 ]; then
   echo "RESULT: FAIL"
   exit 1
