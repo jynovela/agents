@@ -196,7 +196,17 @@ Do every step, in order. Each step fills a part of the report.
    change: `- <file> | for: C<n>, C<n> | <what you will change, in one
    sentence>`. If a criterion needs a fenced file, write it under "Needs
    approval" instead, as `- <file>: <exact change> | owner: <owner from "Not
-   your job">`.
+   your job">`. One exception: when only a docs change can meet a
+   criterion (a Markdown file, `docs/`, or the changelog), write it under
+   "Docs criteria:" instead, on one line:
+
+   ```text
+   - C<n> | test: <name> | docs change: `<file>: <exact change>`
+   ```
+
+   Its criterion line says `after: FAIL`. The run doesn't stop for it:
+   Docs-Agent makes the change next, and Test-Agent's Verify run checks it.
+   Write "None" under "Docs criteria:" if there are none.
 7. Make the change, only in the files in your plan. Keep it small: no new
    flags, output, error cases, or responses that no criterion names. If an
    input the criteria don't mention needs handling, keep what the code does
@@ -288,6 +298,9 @@ Failing tests (not fixed):
 - Regression: test_cli_count_flag: the ticket renames --count to --limit
 
 Test defects:
+- None
+
+Docs criteria:
 - None
 
 Needs approval:

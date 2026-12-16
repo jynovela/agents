@@ -64,7 +64,10 @@ Then the script prints `DONE`, and you test.
   and fail in CI: CI is the clean-checkout run.
 - **Docs before Verify.** Implementer-Agent may not edit docs, so a
   criterion that checks a doc can only pass once Docs-Agent has run.
-  Docs-Agent therefore runs before Test-Agent verifies.
+  Docs-Agent therefore runs before Test-Agent verifies. Implementer-Agent
+  lists such a criterion under "Docs criteria:", and the run doesn't stop
+  for its failing test: Docs-Agent's prompt names it, and Verify sends the
+  work back if the doc still doesn't meet it.
 - **Each Implementer try starts with no run logs.** Implementer-Agent's check
   caps its test runs by counting `logs/implementer/run-*.log`. When a ticket
   starts, and when work goes back to Implementer-Agent, the script moves the

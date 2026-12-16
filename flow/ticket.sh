@@ -128,7 +128,10 @@ prompt_for() {
     test-agent:verify)
       echo "Ticket $id. Verify mode. Run the acceptance tests against the running app and report each criterion with evidence. The base branch is $base." ;;
     docs-agent)
-      echo "Ticket $id. Update the docs for this branch against $base." ;;
+      if [ -n "$(get docs_criteria)" ]; then
+        note=" Implementer-Agent handed you criteria that only a docs change can meet: $(get docs_criteria). Read \"Docs criteria:\" in $(get docs_report) and make each of those docs changes too."
+      fi
+      echo "Ticket $id. Update the docs for this branch against $base.$note" ;;
     review-agent)
       if [ -n "$(get test_fixes)" ]; then
         note=" Test-Agent changed acceptance tests on this branch after Implementer-Agent reported test defects: $(get test_fixes | sed 's/;$//; s/;/; /g'). Check each one, as \"Test fixes\" in your SKILL.md says."
@@ -576,11 +579,19 @@ case "$step" in
     # "Test defects:" lines look like "- C5 | test: <name> | test expects: ...".
     defect_lines="$(sed -n '/^Test defects:/,/^$/p' "$saved" | grep -E '^- C[0-9]+ *\|' || true)"
     defects="$(echo "$defect_lines" | sed -nE 's/^- (C[0-9]+).*/\1/p' | tr '\n' ' ' | sed 's/ *$//')"
+    # "Docs criteria:" lines look like "- C2 | test: <name> | docs change: `README.md: ...`".
+    # Only a docs change can meet them, and Implementer-Agent may not edit
+    # docs, so they wait for Docs-Agent. Test-Agent's Verify run checks them,
+    # and a failure there sends the work back as usual.
+    docs_crit="$(sed -n '/^Docs criteria:/,/^$/p' "$saved" | grep -E '^- C[0-9]+ *\|' \
+      | sed -nE 's/^- (C[0-9]+).*/\1/p' | tr '\n' ' ' | sed 's/ *$//')"
+    put docs_criteria "$docs_crit"
+    put docs_report "$saved"
     # A failing test the report flags as a test defect goes to Test-Agent.
     # Any other failing test stops the run.
     unflagged="$(grep '| after: FAIL' "$saved" | while IFS= read -r l; do
       c="$(echo "$l" | sed -nE 's/^- (C[0-9]+):.*/\1/p')"
-      case " $defects " in *" ${c:-?} "*) ;; *) echo "${c:-?}" ;; esac
+      case " $defects $docs_crit " in *" ${c:-?} "*) ;; *) echo "${c:-?}" ;; esac
     done)"
     if [ -n "$unflagged" ]; then
       put ask "Implementer-Agent couldn't make every acceptance test pass on ticket $id. Read \"Failing tests\" in $saved."
