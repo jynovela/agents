@@ -562,6 +562,23 @@ t="$tpl"
 run_impl "$t" pass PASS "defaults implementer, all pass" pass ""
 run_test "$t" pass PASS "defaults test-agent, all pass" pass ""
 
+echo "== Test-Agent: earlier tickets' passing tests needn't be listed"
+# The report leaves test_c1 out. New on the branch, it must be listed;
+# already on main and passing, it belongs to an earlier ticket.
+project "$t" tests-1
+mkdir -p acceptance
+test_report PASS
+sed -i.bak '/test_c1_adds_item | result/d' agent-report.md && rm -f agent-report.md.bak
+out="$(CASE=pass STUB_ALWAYS=1 .agents/skills/test-agent/check.sh agent-report.md 2>&1)"
+expect "test-agent, new test left out" fail "acceptance test test_c1_adds_item ran but isn't under" "$?" "$out"
+git checkout -q main
+echo "def test_c1_adds_item(): pass" > acceptance/test_old.py
+git add acceptance/test_old.py && git commit -q -m "earlier ticket"
+git checkout -q tests-1 && git merge -q main
+out="$(CASE=pass STUB_ALWAYS=1 .agents/skills/test-agent/check.sh agent-report.md 2>&1)"
+expect "test-agent, earlier passing test left out" pass "" "$?" "$out"
+cd "$tmp" || exit 1
+
 echo "== Playwright output against the old pass line (before #61)"
 export RUNNER=playwright UNIT_RUNNER=vitest
 t="$tmp/tpl-playwright"

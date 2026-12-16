@@ -310,8 +310,19 @@ if [ "${1:-}" != "" ]; then
         echo "  OK  $t $r"
       fi
     done <<< "$claims"
+    # Every acceptance test the ticket adds must be under "Criteria:". A test
+    # that already existed on $BASE and still passes belongs to an earlier
+    # ticket, so it needn't be listed; a failing one must still be named.
+    base_ok=""
+    git rev-parse --verify -q "$BASE" >/dev/null && base_ok=1
     for t in $acc_ran; do
-      echo "$claims" | grep -Fqw -- "$t" || say_fail "acceptance test $t ran but isn't under \"Criteria:\""
+      echo "$claims" | grep -Fqw -- "$t" && continue
+      if [ -n "$base_ok" ] && ! echo "$acc_failing" | grep -Fqx -- "$t" \
+        && git grep -qw -- "$t" "$BASE" -- . ':!.agents' ':!.claude' 2>/dev/null; then
+        echo "  OK  $t (from $BASE, passes; not this ticket's)"
+        continue
+      fi
+      say_fail "acceptance test $t ran but isn't under \"Criteria:\""
     done
 
     for t in $unit_failing $acc_failing; do
