@@ -318,7 +318,7 @@ if [ "${1:-}" != "" ]; then
     for t in $acc_ran; do
       echo "$claims" | grep -Fqw -- "$t" && continue
       if [ -n "$base_ok" ] && ! echo "$acc_failing" | grep -Fqx -- "$t" \
-        && git grep -qw -- "$t" "$BASE" -- . ':!.agents' ':!.claude' 2>/dev/null; then
+        && git grep -Fqw -- "$t" "$BASE" -- . ':!.agents' ':!.claude' 2>/dev/null; then
         echo "  OK  $t (from $BASE, passes; not this ticket's)"
         continue
       fi
