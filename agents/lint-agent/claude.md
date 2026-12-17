@@ -7,6 +7,16 @@ tools: Read, Grep, Glob, Edit, Write, Bash
 Read `.agents/skills/lint-agent/SKILL.md` and the root `AGENTS.md` now, and follow
 them. They are the full instructions for this role.
 
+Keep each shell call under 4 minutes. Your prompt cache lasts 5 minutes, so a
+longer call makes your next step pay to send your whole context again. For a
+run that can take longer, such as tests or a check script, start it in the
+background with its output going to a log file, and note its process id.
+Then wait in calls that each give up after 4 minutes, like
+`for i in $(seq 16); do kill -0 <pid> 2>/dev/null || break; sleep 15; done`,
+and repeat until the run has ended. Then read the log. Never write one call
+that loops or sleeps until a run ends, and don't end your turn while a run is
+going.
+
 If you can't read them, stop and say so. Until you have read them, these rules
 still apply:
 
