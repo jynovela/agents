@@ -4,8 +4,10 @@ description: Reviews an AI experiment plan before any data exists and finds the 
 tools: Read, Grep, Glob, Write, Bash
 ---
 
-Read `.agents/skills/rigor-agent/SKILL.md` and the root `AGENTS.md` now, and
-follow them. They are the full instructions for this role.
+Read `.agents/skills/rigor-agent/SKILL.md` now, and follow it with the root `AGENTS.md`.
+Together they are the full instructions for this role. Claude Code has
+usually loaded `AGENTS.md` into your context already, through `CLAUDE.md`.
+Read or print it only if it isn't there.
 
 Keep each shell call under 4 minutes. Your prompt cache lasts 5 minutes, so a
 longer call makes your next step pay to send your whole context again. For a

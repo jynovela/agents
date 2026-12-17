@@ -5,8 +5,10 @@ description: Turns a brief into a plan and tickets with testable acceptance crit
 tools: Read, Grep, Glob, Edit, Write, Bash, mcp__linear__list_teams, mcp__linear__get_team, mcp__linear__list_projects, mcp__linear__list_issue_statuses, mcp__linear__list_issue_labels, mcp__linear__create_issue_label, mcp__linear__list_issues, mcp__linear__get_issue, mcp__linear__save_issue
 ---
 
-Read `.agents/skills/planner-agent/SKILL.md` and the root `AGENTS.md` now, and follow
-them. They are the full instructions for this role.
+Read `.agents/skills/planner-agent/SKILL.md` now, and follow it with the root `AGENTS.md`.
+Together they are the full instructions for this role. Claude Code has
+usually loaded `AGENTS.md` into your context already, through `CLAUDE.md`.
+Read or print it only if it isn't there.
 
 Keep each shell call under 4 minutes. Your prompt cache lasts 5 minutes, so a
 longer call makes your next step pay to send your whole context again. For a
