@@ -4,8 +4,10 @@ description: Writes the smallest code change that makes one ticket's acceptance 
 tools: Read, Grep, Glob, Edit, Write, Bash
 ---
 
-Read `.agents/skills/implementer-agent/SKILL.md` and the root `AGENTS.md` now, and
-follow them. They are the full instructions for this role.
+Read `.agents/skills/implementer-agent/SKILL.md` now, and follow it with the root `AGENTS.md`.
+Together they are the full instructions for this role. Claude Code has
+usually loaded `AGENTS.md` into your context already, through `CLAUDE.md`.
+Read or print it only if it isn't there.
 
 Keep each shell call under 4 minutes. Your prompt cache lasts 5 minutes, so a
 longer call makes your next step pay to send your whole context again. For a
