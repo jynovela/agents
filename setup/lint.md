@@ -226,6 +226,13 @@ still missing. Run it at the start of every session:
 
 - **Hermes and people** run `.agents/shared/session-start.sh` once in each
   new clone.
+- **Claude project threads** never run the hook. Cloud threads don't run
+  any hook in the repository's `.claude/settings.json`, and don't apply its
+  permission rules or `env`. See "What threads pick up from your
+  repositories" in the
+  [Claude projects docs](https://code.claude.com/docs/en/claude-projects).
+  The `run-ticket` skill runs `session-start.sh` itself before it starts a
+  ticket. In other work, run it once in each new checkout.
 
 Three checks catch a clone with hooks off: `.agents/shared/doctor.sh` fails,
 `.agents/flow/ticket.sh start` refuses to start a ticket, and
@@ -259,6 +266,10 @@ Then add this to `.claude/settings.json`:
   }
 }
 ```
+
+This hook doesn't run in Claude project threads, which skip every hook in
+`.claude/settings.json`. There, lint feedback comes from the same three
+places as for Hermes (below).
 
 ## 6. Hermes
 
