@@ -5,7 +5,9 @@
 # Usage: .agents/skills/implementer-agent/check.sh [--static] agent-report.md [base]
 #   base: the main branch the ticket branch came from (default: main).
 #   --static: run only the checks that need no test run (report format,
-#   branch, fences, dependencies, plan, secrets, lint guard), in seconds.
+#   branch, fences, dependencies, plan, secrets, lint guard, and the
+#   report's claims against the agent's own run logs: evidence, "Runs:",
+#   and the retry cap), in seconds.
 #   The agent runs this; ticket.sh runs the full check once afterwards.
 #
 # The full check needs a result for the committed code (HEAD, before the
@@ -298,7 +300,131 @@ else
   say_fail "lint-guard didn't finish. Its last line: $(echo "$out" | tail -1)"
 fi
 
+# Checks one criterion's evidence against its run log: the log exists, ran
+# on the code as it is now, holds the quoted line, and that line is the
+# test's result line with the claimed result. Needs $now_hash.
+check_evidence() {
+  local id="$1" t="$2" b="$3" a="$4" ev="$5" line="$6" log rest n quote text
+  if [ -z "$ev" ]; then
+    say_fail "$id has no evidence. Write \"evidence: $LOG_DIR/run-<N>.log:<line> \`<text of that line>\`\""
+    return
+  fi
+  log="${ev%%|*}"; rest="${ev#*|}"; n="${rest%%|*}"; quote="${rest#*|}"
+  case "$log" in "$LOG_DIR"/run-*.log) ;; *) say_fail "$id evidence must come from $LOG_DIR/run-<N>.log, not $log"; return ;; esac
+  if [ ! -f "$log" ]; then
+    say_fail "$id cites $log, which doesn't exist"
+    return
+  fi
+  if [ "$(sed -n 2p "$log" | sed 's/^CODE_HASH //')" != "$now_hash" ]; then
+    say_fail "$id cites $log, but that run was on older code. Run the tests again after your last edit and cite the new log."
+    return
+  fi
+  text="$(sed -n "${n}p" "$log")"
+  if ! echo "$text" | grep -qF -- "$quote"; then
+    say_fail "$id quote isn't on $log line $n. That line is: ${text:0:80}"
+  elif ! echo "$text" | grep -Fqw -- "$t"; then
+    say_fail "$id cites $log line $n, which isn't the result line of $t"
+  elif [ "$a" = PASS ] && ! echo "$text" | grep -Eq -- "$PASS_LINE"; then
+    say_fail "$id says PASS, but $log line $n doesn't match PASS_LINE ($PASS_LINE)"
+  elif [ "$a" = FAIL ] && ! echo "$text" | grep -Eq -- "$FAIL_LINE"; then
+    say_fail "$id says FAIL, but $log line $n doesn't match FAIL_LINE ($FAIL_LINE)"
+  else
+    echo "  OK  $id $t before $b, after $a"
+  fi
+}
+
+# Checks "Runs:" and the retry cap. $1: the number of tests failing before.
+check_runs() {
+  local runs max
+  runs="$(ls "$LOG_DIR"/run-*.log 2>/dev/null | wc -l | tr -d ' ')"
+  max=$((2 + 3 * $1))
+  echo "$runs test run(s); at most $max allowed for $1 failing test(s)"
+  [ "$runs" -le "$max" ] || say_fail "more than 3 fix attempts per failing test. Stop sooner and report what still fails."
+  [ "$(value Runs)" = "$runs" ] || { [ "$stopped" != "None" ] && value Runs | grep -q '^Not run'; } || say_fail "\"Runs:\" says \"$(value Runs)\", but $LOG_DIR has $runs run log(s)"
+}
+
+claims="$(items "Criteria:")"
+
+echo "== Test defects"
+# A flagged test goes back to Test-Agent, so it must fail now and say why.
+hits=0
+while IFS= read -r l; do
+  [ -n "$l" ] || continue
+  c="$(echo "$l" | sed -nE 's/^- (C[0-9]+) *\| *test: *[^ |]+ *\| *test expects: *`[^`]+` *\| *criterion needs: *`[^`]+` *\| *evidence: *[^ ]+:[0-9]+ *`.+`.*/\1/p')"
+  if [ -z "$c" ]; then
+    say_fail "test defect line needs \"- C<n> | test: <name> | test expects: \`...\` | criterion needs: \`...\` | evidence: <log>:<line> \`...\`\": ${l:0:70}"
+    hits=$((hits + 1))
+  elif ! echo "$claims" | grep -E "^- $(rx_escape "$c"):" | grep -q 'after: *FAIL'; then
+    say_fail "$c is listed under \"Test defects:\", but its criterion line doesn't say \"after: FAIL\""
+    hits=$((hits + 1))
+  fi
+done <<< "$(items "Test defects:")"
+[ "$hits" -eq 0 ] && echo "OK."
+
+echo "== Docs criteria"
+# Optional section. A criterion only a docs change can meet waits for
+# Docs-Agent, so it must fail now and name a docs file, never code.
+hits=0
+while IFS= read -r l; do
+  [ -n "$l" ] || continue
+  c="$(echo "$l" | sed -nE 's/^- (C[0-9]+) *\| *test: *[^ |]+ *\| *docs change: *`[^`:]+:[^`]+`.*/\1/p')"
+  f="$(echo "$l" | sed -nE 's/.*docs change: *`([^`:]+):.*/\1/p' | sed 's/^ *//; s/ *$//')"
+  if [ -z "$c" ]; then
+    say_fail "docs criterion line needs \"- C<n> | test: <name> | docs change: \`<file>: <change>\`\": ${l:0:70}"
+    hits=$((hits + 1))
+  elif ! echo "$f" | grep -Eq '\.md$|^docs/|(^|/)CHANGELOG'; then
+    say_fail "$c is listed under \"Docs criteria:\", but $f isn't a docs file. Only Markdown, docs/, and CHANGELOG changes go there."
+    hits=$((hits + 1))
+  elif ! echo "$claims" | grep -E "^- $(rx_escape "$c"):" | grep -q 'after: *FAIL'; then
+    say_fail "$c is listed under \"Docs criteria:\", but its criterion line doesn't say \"after: FAIL\""
+    hits=$((hits + 1))
+  fi
+done <<< "$(items "Docs criteria:")"
+[ "$hits" -eq 0 ] && echo "OK."
+
 if [ "$static" -eq 1 ]; then
+  # Everything here reads only the report and your own run logs, so a
+  # wrong claim fails now, in seconds, not after ticket.sh's test run.
+  echo "== Report claims against your own run logs"
+  now_hash="$("$helper" hash)"
+  [ -n "$claims" ] || say_fail "\"Criteria:\" lists no criteria"
+  claimed_failing=0
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    id="$(echo "$line" | sed -nE 's/^- (C[0-9]+):.*/\1/p')"
+    t="$(echo "$line" | sed -nE 's/.*test: *([A-Za-z0-9_]+).*/\1/p')"
+    b="$(echo "$line" | sed -nE 's/.*before: *(PASS|FAIL).*/\1/p')"
+    a="$(echo "$line" | sed -nE 's/.*after: *(PASS|FAIL|not run).*/\1/p')"
+    ev="$(echo "$line" | sed -nE 's/.*evidence: *([^ :`]+):([0-9]+) *`(.*)`.*/\1|\2|\3/p')"
+    if [ "$stopped" != "None" ] && [ -z "$t" ]; then
+      echo "  OK  ${id:-?} has no test (stopped)"
+      continue
+    fi
+    if [ -z "$id" ] || [ -z "$t" ] || [ -z "$b" ]; then
+      say_fail "criterion line needs \"- C<n>: ... | test: <name> | before: PASS|FAIL | after: ...\": ${line:0:70}"
+      continue
+    fi
+    [ "$b" = FAIL ] && claimed_failing=$((claimed_failing + 1))
+    if [ "$stopped" != "None" ]; then
+      echo "  OK  $id $t before $b (stopped)"
+      continue
+    fi
+    check_evidence "$id" "$t" "$b" "$a" "$ev" "$line"
+  done <<< "$claims"
+
+  echo "== Unit tests"
+  last="$(ls "$LOG_DIR"/run-*.log 2>/dev/null | sort -t- -k2 -n | tail -1)"
+  unit_last="$( [ -n "$last" ] && sed -n 's/^UNIT_SUMMARY //p' "$last" | tail -1)"
+  unit_line="$(section "Unit tests:" | grep -E '^- after:' | head -1)"
+  if [ "$stopped" = "None" ] && [ -n "$unit_last" ] && ! echo "$unit_line" | grep -qF -- "$unit_last"; then
+    say_fail "\"Unit tests:\" needs \"- after: $unit_last\", from your last run ($last)"
+  else
+    echo "OK: ${unit_last:-no run log}"
+  fi
+
+  echo "== Retry cap"
+  check_runs "$claimed_failing"
+
   echo
   echo "Static checks only. ticket.sh runs the tests and checks your claims against them."
   finish "implementer-agent static"
@@ -397,7 +523,6 @@ fi
 now_hash="$("$helper" hash)"
 
 echo "== Report claims against the real runs"
-claims="$(items "Criteria:")"
 [ -n "$claims" ] || say_fail "\"Criteria:\" lists no criteria"
 failing_before=0
 cited=""
@@ -437,32 +562,7 @@ while IFS= read -r line; do
     say_fail "$id says $t is ${a:-missing} after the change, but it is ${ha:-not run}"
     continue
   fi
-  if [ -z "$ev" ]; then
-    say_fail "$id has no evidence. Write \"evidence: $LOG_DIR/run-<N>.log:<line> \`<text of that line>\`\""
-    continue
-  fi
-  log="${ev%%|*}"; rest="${ev#*|}"; n="${rest%%|*}"; quote="${rest#*|}"
-  case "$log" in "$LOG_DIR"/run-*.log) ;; *) say_fail "$id evidence must come from $LOG_DIR/run-<N>.log, not $log"; continue ;; esac
-  if [ ! -f "$log" ]; then
-    say_fail "$id cites $log, which doesn't exist"
-    continue
-  fi
-  if [ "$(sed -n 2p "$log" | sed 's/^CODE_HASH //')" != "$now_hash" ]; then
-    say_fail "$id cites $log, but that run was on older code. Run the tests again after your last edit and cite the new log."
-    continue
-  fi
-  text="$(sed -n "${n}p" "$log")"
-  if ! echo "$text" | grep -qF -- "$quote"; then
-    say_fail "$id quote isn't on $log line $n. That line is: ${text:0:80}"
-  elif ! echo "$text" | grep -Fqw -- "$t"; then
-    say_fail "$id cites $log line $n, which isn't the result line of $t"
-  elif [ "$ha" = PASS ] && ! echo "$text" | grep -Eq -- "$PASS_LINE"; then
-    say_fail "$id says PASS, but $log line $n doesn't match PASS_LINE ($PASS_LINE)"
-  elif [ "$ha" = FAIL ] && ! echo "$text" | grep -Eq -- "$FAIL_LINE"; then
-    say_fail "$id says FAIL, but $log line $n doesn't match FAIL_LINE ($FAIL_LINE)"
-  else
-    echo "  OK  $id $t before $b, after $a"
-  fi
+  check_evidence "$id" "$t" "$b" "$a" "$ev" "$line"
 done <<< "$claims"
 
 echo "== Regressions not named in the report"
@@ -490,49 +590,8 @@ else
   echo "OK: $unit_now"
 fi
 
-echo "== Test defects"
-# A flagged test goes back to Test-Agent, so it must fail now and say why.
-hits=0
-while IFS= read -r l; do
-  [ -n "$l" ] || continue
-  c="$(echo "$l" | sed -nE 's/^- (C[0-9]+) *\| *test: *[^ |]+ *\| *test expects: *`[^`]+` *\| *criterion needs: *`[^`]+` *\| *evidence: *[^ ]+:[0-9]+ *`.+`.*/\1/p')"
-  if [ -z "$c" ]; then
-    say_fail "test defect line needs \"- C<n> | test: <name> | test expects: \`...\` | criterion needs: \`...\` | evidence: <log>:<line> \`...\`\": ${l:0:70}"
-    hits=$((hits + 1))
-  elif ! echo "$claims" | grep -E "^- $(rx_escape "$c"):" | grep -q 'after: *FAIL'; then
-    say_fail "$c is listed under \"Test defects:\", but its criterion line doesn't say \"after: FAIL\""
-    hits=$((hits + 1))
-  fi
-done <<< "$(items "Test defects:")"
-[ "$hits" -eq 0 ] && echo "OK."
-
-echo "== Docs criteria"
-# Optional section. A criterion only a docs change can meet waits for
-# Docs-Agent, so it must fail now and name a docs file, never code.
-hits=0
-while IFS= read -r l; do
-  [ -n "$l" ] || continue
-  c="$(echo "$l" | sed -nE 's/^- (C[0-9]+) *\| *test: *[^ |]+ *\| *docs change: *`[^`:]+:[^`]+`.*/\1/p')"
-  f="$(echo "$l" | sed -nE 's/.*docs change: *`([^`:]+):.*/\1/p' | sed 's/^ *//; s/ *$//')"
-  if [ -z "$c" ]; then
-    say_fail "docs criterion line needs \"- C<n> | test: <name> | docs change: \`<file>: <change>\`\": ${l:0:70}"
-    hits=$((hits + 1))
-  elif ! echo "$f" | grep -Eq '\.md$|^docs/|(^|/)CHANGELOG'; then
-    say_fail "$c is listed under \"Docs criteria:\", but $f isn't a docs file. Only Markdown, docs/, and CHANGELOG changes go there."
-    hits=$((hits + 1))
-  elif ! echo "$claims" | grep -E "^- $(rx_escape "$c"):" | grep -q 'after: *FAIL'; then
-    say_fail "$c is listed under \"Docs criteria:\", but its criterion line doesn't say \"after: FAIL\""
-    hits=$((hits + 1))
-  fi
-done <<< "$(items "Docs criteria:")"
-[ "$hits" -eq 0 ] && echo "OK."
-
 echo "== Retry cap"
-runs="$(ls "$LOG_DIR"/run-*.log 2>/dev/null | wc -l | tr -d ' ')"
-max=$((2 + 3 * failing_before))
-echo "$runs test run(s); at most $max allowed for $failing_before failing test(s)"
-[ "$runs" -le "$max" ] || say_fail "more than 3 fix attempts per failing test. Stop sooner and report what still fails."
-[ "$(value Runs)" = "$runs" ] || { [ "$stopped" != "None" ] && value Runs | grep -q '^Not run'; } || say_fail "\"Runs:\" says \"$(value Runs)\", but $LOG_DIR has $runs run log(s)"
+check_runs "$failing_before"
 
 echo "== Lint errors fixed out of scope"
 out="$("$helper" lintfixed 2>&1)"

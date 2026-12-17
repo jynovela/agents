@@ -855,6 +855,23 @@ impl_check --static
 expect "implementer --static" pass "" "$?" "$out"
 echo "$out" | tail -1 | grep -qx 'implementer-agent static checks: passed' && ok "implementer --static: its own last line" || say_fail "implementer --static should end \"implementer-agent static checks: passed\""
 [ "$(all_runs)" = 0 ] && ok "implementer --static: no tests ran" || say_fail "implementer --static ran tests: $(all_runs)"
+# Claims that only need the run logs fail in the static check, before any
+# test runs: stale evidence, a wrong "Runs:", and too many runs.
+sed 's/^Runs: 1$/Runs: 2/' agent-report.md > r.tmp && mv r.tmp agent-report.md
+impl_check --static
+expect "implementer --static, wrong Runs:" fail '"Runs:" says "2", but logs/implementer has 1 run log(s)' "$?" "$out"
+sed 's/^Runs: 2$/Runs: 1/' agent-report.md > r.tmp && mv r.tmp agent-report.md
+echo "done again" > src/feature.txt
+impl_check --static
+expect "implementer --static, stale evidence" fail "but that run was on older code" "$?" "$out"
+echo "done" > src/feature.txt
+for i in 2 3 4 5 6 7 8 9; do cp logs/implementer/run-1.log "logs/implementer/run-$i.log"; done
+sed 's/^Runs: 1$/Runs: 9/' agent-report.md > r.tmp && mv r.tmp agent-report.md
+impl_check --static
+expect "implementer --static, over the retry cap" fail "more than 3 fix attempts per failing test" "$?" "$out"
+[ "$(all_runs)" = 0 ] && ok "implementer --static: log claims checked with no test run" || say_fail "implementer --static ran tests: $(all_runs)"
+rm -f logs/implementer/run-[2-9].log
+sed 's/^Runs: 9$/Runs: 1/' agent-report.md > r.tmp && mv r.tmp agent-report.md
 mkdir -p tests && echo "x" > tests/extra_test.py
 impl_check --static
 expect "implementer --static, fenced file" fail "changed files the agent must never change" "$?" "$out"
