@@ -11,6 +11,7 @@
 #   .agents/shared/             lib.sh, doctor.sh, and the checks every agent shares
 #   .agents/setup/              the setup guides and the files they tell you to copy
 #   .agents/flow/               ticket.sh, which runs one ticket through the agents in order,
+#                               wave-check.sh, which lists open questions before tickets start together,
 #                               and tracker.sh, which closes Linear tickets when they land
 #   .claude/skills/run-ticket   a link to the skill that lets Claude Code drive ticket.sh
 #   .claude/agents/<name>.md    the Claude Code wrapper, for an agent
@@ -131,7 +132,7 @@ rm -rf "$target/.agents/setup"
 cp -R "$here/setup" "$target/.agents/setup"
 rm -rf "$target/.agents/flow" "$target/.claude/skills/run-ticket"
 cp -R "$here/flow" "$target/.agents/flow"
-chmod +x "$target/.agents/flow/ticket.sh" "$target/.agents/flow/tracker.sh"
+chmod +x "$target/.agents/flow/ticket.sh" "$target/.agents/flow/tracker.sh" "$target/.agents/flow/wave-check.sh"
 ln -s "../../.agents/flow/run-ticket" "$target/.claude/skills/run-ticket"
 
 for name in "$@"; do

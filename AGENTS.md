@@ -98,6 +98,14 @@ Every agent follows these rules, in every role, before any role-specific rule.
    build files, run "Build guard" before you finish, when **Commands** lists
    it.
 
+## Accepted trade-offs
+
+Problems the owner accepts for now. Review-Agent reports one that fits as
+`accepted-trade-off`, not a Blocker, and no run stops to ask about it. Only
+the owner adds a line here.
+
+- None
+
 ## Sources of truth
 
 Treat these as how the system works today:

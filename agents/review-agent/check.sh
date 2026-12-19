@@ -107,7 +107,7 @@ while IFS= read -r line; do
   esac
   case "$rule" in
     criterion|behavior|scope|duplication|mixed-function|weakened-test) want=Blocker ;;
-    unrelated-change|dead-code|too-large|clarity) want="Should fix" ;;
+    unrelated-change|dead-code|too-large|clarity|accepted-trade-off) want="Should fix" ;;
     nit) want=Nit ;;
     *) want="" ;;
   esac

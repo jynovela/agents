@@ -49,6 +49,24 @@ skills=".agents/skills"
 # it off.
 PUSH_BRANCH=1
 
+# Regenerate the API spec right after Implementer-Agent, when AGENTS.md says
+# "API spec is: generated from code by `<command>`". The script runs that
+# command and commits what it changed as "<ticket>: regenerate API spec", so
+# no agent has to remember it. 0 turns it off.
+SPEC_REGEN=1
+
+# TAILOR: the generated spec file. When merging the base branch conflicts in
+# this file and nowhere else, the script takes the base's copy and runs the
+# spec command again instead of stopping.
+SPEC_FILE="openapi.yaml"
+
+# Merge the base branch into the ticket branch before Test-Agent's Verify
+# run, so Verify, Review and Security see the code as it will land. Fetches
+# origin first when there is one, and fast-forwards the local base branch to
+# origin's, so the checks' "changes since base" stay this ticket's own. A
+# conflict stops the run and asks. 0 turns it off.
+MERGE_BASE=1
+
 # TAILOR: the seed data files a "seed-add" standing approval may add rows to
 # (extended regex).
 SEED_FILES='(^|/)seed[^/]*\.sql$'
@@ -227,6 +245,95 @@ push_branch() {
   else
     echo "PUSH FAILED: $b stays local for now; the next step tries again. Output: .runs/$id/push.txt"
   fi
+}
+
+# The command from "API spec is: generated from code by `<command>`" in
+# AGENTS.md, or nothing.
+spec_cmd() {
+  grep -E '^(- )?API spec is:' AGENTS.md 2>/dev/null | head -n 1 |
+    sed -nE 's/.*generated from code by `([^`]+)`.*/\1/p'
+}
+
+# Runs the spec command and commits what it changed. On failure it sets an
+# ASK and returns 1, leaving the tree as it was before the command.
+regen_spec() {
+  local cmd log
+  [ "$SPEC_REGEN" = 1 ] || return 0
+  cmd="$(spec_cmd)"
+  [ -n "$cmd" ] || return 0
+  log=".runs/$id/spec-regen.txt"
+  echo "== $(date -u '+%H:%M:%S') $cmd" >> "$log"
+  if ! bash -c "$cmd" >> "$log" 2>&1 < /dev/null; then
+    git checkout -q -- . 2>/dev/null
+    put ask "the API spec command \`$cmd\` failed on ticket $id. Read $log."
+    put script_step regen
+    return 1
+  fi
+  if [ -z "$(git status --porcelain)" ]; then
+    echo "The API spec already matches the code."
+    return 0
+  fi
+  git add -A
+  if git commit -q -m "$id: regenerate API spec" >> "$log" 2>&1; then
+    event commit agent=spec-regen label=spec-regen commit="$(git rev-parse --short HEAD)"
+    echo "Regenerated the API spec with $cmd and committed it."
+    push_branch
+  else
+    git reset -q
+    git checkout -q -- . 2>/dev/null
+    put ask "the commit of the regenerated API spec was refused on ticket $id, most likely by the pre-commit hook. Read $log."
+    put script_step regen
+    return 1
+  fi
+}
+
+# Merges the base branch into the ticket branch. On a conflict it aborts the
+# merge, sets an ASK and returns 1. A conflict only in SPEC_FILE is solved by
+# running the spec command on the merged code.
+merge_base() {
+  local base target log conflicts cmd
+  [ "$MERGE_BASE" = 1 ] || return 0
+  base="$(get base)"
+  log=".runs/$id/merge.txt"
+  target="$base"
+  if git remote get-url origin >/dev/null 2>&1 &&
+     git fetch -q origin "$base" >> "$log" 2>&1 &&
+     git rev-parse --verify -q "refs/remotes/origin/$base" >/dev/null; then
+    target="origin/$base"
+    # Fast-forward only: a local base with commits origin lacks stays as is.
+    if git merge-base --is-ancestor "$base" "origin/$base" 2>/dev/null; then
+      git branch -f "$base" "origin/$base" >> "$log" 2>&1
+    fi
+  fi
+  if git merge-base --is-ancestor "$target" HEAD; then
+    return 0
+  fi
+  if git merge -q --no-edit -m "$id: merge $base" "$target" >> "$log" 2>&1; then
+    event merge base="$base" commit="$(git rev-parse --short HEAD)"
+    echo "Merged $target into $(get branch)."
+    push_branch
+    return 0
+  fi
+  conflicts="$(git diff --name-only --diff-filter=U)"
+  cmd="$(spec_cmd)"
+  if [ -n "$conflicts" ] && [ "$conflicts" = "$SPEC_FILE" ] && [ "$SPEC_REGEN" = 1 ] && [ -n "$cmd" ]; then
+    git checkout -q --theirs -- "$SPEC_FILE"
+    if bash -c "$cmd" >> "$log" 2>&1 < /dev/null && git add -A &&
+       git commit -q --no-edit -m "$id: merge $base, API spec regenerated" >> "$log" 2>&1; then
+      event merge base="$base" commit="$(git rev-parse --short HEAD)"
+      echo "Merged $target into $(get branch). Only $SPEC_FILE conflicted, so it was regenerated from the merged code."
+      push_branch
+      return 0
+    fi
+  fi
+  git merge --abort >> "$log" 2>&1
+  if [ -n "$conflicts" ]; then
+    put ask "merging $target into $(get branch) conflicts in: $(echo "$conflicts" | tr '\n' ' ' | sed 's/ *$//'). The merge was undone. Read $log."
+  else
+    put ask "merging $target into $(get branch) failed. The merge was undone. Read $log."
+  fi
+  put script_step merge
+  return 1
 }
 
 flag() {
@@ -468,6 +575,14 @@ case "$cmd" in
     # Never the decision text: it can hold the person's own words.
     event resume standing="$standing"
     echo "Recorded the decision in .runs/$id/decisions.md."
+    # A script step that set the ASK runs again before the next agent. A
+    # merge the person finished by hand is found and skipped.
+    script_step="$(get script_step)"
+    put script_step ""
+    case "$script_step" in
+      regen) regen_spec ;;
+      merge) merge_base ;;
+    esac
     print_next
     exit 0 ;;
   done) ;;
@@ -667,4 +782,14 @@ if [ -n "$send_back" ]; then
 fi
 
 put queue "$rest"
+
+# Steps the script does itself, with no agent: regenerate the API spec after
+# Implementer-Agent, and merge the base branch before Verify. Either can set
+# an ASK; "resume" then runs that step again before the next agent.
+if [ -z "$(get ask)" ] && [ "$step" = implementer-agent ]; then
+  regen_spec
+fi
+if [ -z "$(get ask)" ] && [ "${rest%% *}" = test-agent:verify ]; then
+  merge_base
+fi
 print_next

@@ -25,7 +25,9 @@ coordinate and the run goes the same way every time.
 | 3 | Implementer-Agent | Always | It stopped, or a test still fails after its tries: the run stops and asks you. It reports a test defect: back to step 2 for that one test, then step 3 |
 | 3a | Lint-Agent | The Implementer's report says lint is needed | |
 | 3b | API-Agent, Check mode | The Implementer's report says the API changed, and the project has a spec | |
+| 3c | The script: regenerate the API spec | Right after step 3, when `AGENTS.md` says the spec is "generated from code by" a command | The command fails, or the hook refuses its commit: the run stops and asks you |
 | 4 | Docs-Agent | Always | |
+| 4a | The script: merge the base branch | Before every step 5 | A conflict outside the spec file: the merge is undone, and the run stops and asks you |
 | 5 | Test-Agent, Verify mode | Always | A criterion fails: back to step 3 |
 | 6 | Review-Agent | Always | REJECTED: back to step 3 |
 | 7 | Security-Agent | Always | BLOCK: back to step 3. REVIEW: the run goes on, and you are told to read it |
@@ -62,6 +64,23 @@ Then the script prints `DONE`, and you test.
   goes to `.git/agents-results/mismatches.log`. The stored result comes from the working checkout, not a clean
   one, so a test that depends on a file git doesn't track can pass here
   and fail in CI: CI is the clean-checkout run.
+- **The spec follows the code without an agent.** When `AGENTS.md` says
+  "API spec is: generated from code by `<command>`", the script runs that
+  command right after each Implementer-Agent step and commits what changed
+  as `<ticket>: regenerate API spec`. Implementer-Agent may not edit the
+  spec, so before this the spec stayed stale until someone remembered.
+  `SPEC_REGEN=0` in `.agents/local/ticket.sh` turns it off.
+- **Verify and review see the code as it will land.** Before each Verify
+  step, the script fetches the base branch from origin and merges it into
+  the ticket branch, so tickets that landed meanwhile are in the code that
+  Verify tests and Review-Agent reads. It first fast-forwards the local
+  base branch to origin's, so every check's "changes since base" stays
+  this ticket's own. A conflict undoes the merge and asks you. Once you
+  have merged by hand, or decided, `resume` tries the merge again. When the
+  only conflict is the generated spec (`SPEC_FILE`, by default
+  `openapi.yaml`), the script takes the base's copy and runs the spec
+  command on the merged code instead of asking. `MERGE_BASE=0` turns it
+  off.
 - **Docs before Verify.** Implementer-Agent may not edit docs, so a
   criterion that checks a doc can only pass once Docs-Agent has run.
   Docs-Agent therefore runs before Test-Agent verifies. Implementer-Agent
@@ -246,6 +265,39 @@ else still waits for the person.
 
 The file is a record, not a lock: anyone who can write to the repository
 can write it. See "Upgrade: a real lock" in `.agents/setup/lint.md`.
+
+## Before a wave
+
+When several tickets start together, a question that only the person can
+answer stops each run halfway, after hours of work, and the person gets
+the questions one at a time. Ask them all first, in one message:
+
+1. Run `.agents/flow/wave-check.sh <ticket-file>...` on the tickets you
+   mean to start. It prints each ticket's open questions, and each
+   dependency that hasn't landed on the base branch or sits in the same
+   set, and exits 1 while there are any.
+2. Read each ticket next to the design records it names. Add three kinds
+   of question the script can't see: a value the app needs that nobody
+   gave, like an email address or a setting; a choice of how to store or
+   run something that a reviewer would judge, like where a rate limit
+   keeps its counts; and a place where the ticket and the design disagree,
+   with both sides quoted. Leave out anything `AGENTS.md` settles under
+   "Accepted trade-offs".
+3. Send the person every question, for every ticket, in one message. Start
+   the tickets with no questions now, and the rest once they're answered.
+   Write each answer into the ticket's criteria before it starts, since the
+   ticket file is what the agents build against.
+4. Move a ticket whose dependency is in the same set to the next set.
+   Shared code that several tickets need, like an error handler, is its
+   own ticket that lands first (see Planner-Agent's rules).
+
+## Accepted trade-offs
+
+`AGENTS.md` can list, under "Accepted trade-offs", problems the owner
+accepts for now, like "before launch, a rare race that lets one extra
+request past a rate limit is fine". Review-Agent reports a problem that
+fits as `accepted-trade-off`, a Should fix that doesn't send the work back,
+and nobody stops a run to ask about it. Only the owner adds a line there.
 
 ## Parallel tickets
 
