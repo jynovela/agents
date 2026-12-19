@@ -477,6 +477,78 @@ out="$(agent "$(echo "$IMPL_DOCS" | sed 's/^- C2 | test: test_c2_readme | docs c
 expect "plain failure still asks" "ASK: Implementer-Agent couldn't make every acceptance test pass" "$out"
 echo "ok: docs criteria wait for Docs-Agent"
 
+# 7. After Implementer-Agent the script runs the spec command from AGENTS.md
+# and commits what it changed. Before Verify it merges the base branch from
+# origin, fast-forwards the local base, and asks on a conflict. A conflict
+# only in the spec file is solved by running the spec command again.
+IMPL_PLAIN="$(echo "$IMPL_OK" | sed 's/Lint-Agent: needed/Lint-Agent: not needed/')"
+spec_project() {
+  local p="$1"
+  new_project "$p"
+  printf '#!/usr/bin/env bash\nwc -l < work.txt > openapi.yaml\n' > "$p/gen.sh"; chmod +x "$p/gen.sh"
+  printf -- '- API spec is: generated from code by `./gen.sh`\n- Deploy (local or staging only): None\n' > "$p/AGENTS.md"
+  echo seed > "$p/work.txt"; (cd "$p" && ./gen.sh)
+  git -C "$p" add -A; git -C "$p" commit -q -m spec
+  git clone -q --bare "$p" "$p.git"
+  git -C "$p" remote add origin "$p.git"; git -C "$p" fetch -q origin
+  git clone -q "$p.git" "$p-other"
+  git -C "$p-other" config user.name o; git -C "$p-other" config user.email o@example.invalid
+}
+push_other() { git -C "$1-other" add -A; git -C "$1-other" commit -q -m "$2"; git -C "$1-other" push -q origin main; }
+
+proj="$tmp/spec"; spec_project "$proj"
+t start ITEM-20 >/dev/null; agent 'Mode: Write' >/dev/null
+out="$(agent "$IMPL_PLAIN")";                     expect "spec regen" "Regenerated the API spec with ./gen.sh" "$out"
+expect "spec regen" "NEXT: docs-agent" "$out"
+git -C "$proj" log -1 --format=%s | grep -qx 'ITEM-20: regenerate API spec' || say_fail "spec regen: no regenerate commit"
+[ -z "$(git -C "$proj" status --porcelain)" ] || say_fail "spec regen: tree left dirty"
+echo new > "$proj-other/other.txt"; push_other "$proj" "other ticket landed"
+out="$(agent 'docs')";                            expect "merge base" "Merged origin/main into ticket/item-20" "$out"
+expect "merge base" "MODE: verify" "$out"
+[ "$(git -C "$proj" rev-parse main)" = "$(git -C "$proj" rev-parse origin/main)" ] || say_fail "merge base: local main not fast-forwarded"
+[ -f "$proj/other.txt" ] || say_fail "merge base: other ticket's file missing after merge"
+echo "ok: spec regen and merge before Verify"
+
+# A conflict asks, undoes the merge, and resume tries again.
+proj="$tmp/conflict"; spec_project "$proj"
+t start ITEM-21 >/dev/null; agent 'Mode: Write' >/dev/null; agent "$IMPL_PLAIN" >/dev/null
+echo theirs >> "$proj-other/work.txt"; push_other "$proj" "conflicting"
+out="$(agent 'docs')";                            expect "merge conflict" "ASK: merging origin/main into ticket/item-21 conflicts in:" "$out"
+expect "merge conflict" "work.txt" "$out"
+[ ! -f "$proj/.git/MERGE_HEAD" ] || say_fail "merge conflict: merge left in progress"
+out="$(t resume --decision "try again")";         expect "merge conflict again" "ASK: merging origin/main" "$out"
+git -C "$proj" merge -q -X ours --no-edit origin/main >/dev/null 2>&1 || say_fail "merge conflict: hand merge failed"
+out="$(t resume --decision "I merged it")";       expect "merged by hand" "MODE: verify" "$out"
+
+# Only the spec file conflicts: regenerated, no ASK.
+proj="$tmp/specconflict"; spec_project "$proj"
+t start ITEM-22 >/dev/null; agent 'Mode: Write' >/dev/null; agent "$IMPL_PLAIN" >/dev/null
+echo 99 > "$proj-other/openapi.yaml"; echo more > "$proj-other/other.txt"; push_other "$proj" "spec moved"
+out="$(agent 'docs')";                            expect "spec-only conflict" "Only openapi.yaml conflicted, so it was regenerated" "$out"
+expect "spec-only conflict" "MODE: verify" "$out"
+[ "$(cat "$proj/openapi.yaml" | tr -d ' ')" = "$(wc -l < "$proj/work.txt" | tr -d ' ')" ] || say_fail "spec-only conflict: spec not regenerated from merged code"
+echo "ok: merge conflicts ask, spec-only conflicts regenerate"
+
+# 8. wave-check.sh lists open questions and dependencies that haven't landed
+# or sit in the same set, and fails until there are none.
+proj="$tmp/wave"; new_project "$proj"
+git -C "$proj" commit -q --allow-empty -m "T-1: Implementer-Agent"
+mkdir -p "$proj/tk"
+printf '# T-2\n\n## Depends on\n\n- T-1\n- T-3\n\n## Assumptions\n\n- C1: a limit\n\n## Open questions\n\n- Which address gets\n  the messages?\n- Where do counts live?\n' > "$proj/tk/T-2.md"
+printf '# T-3\n\n## Depends on\n\n- None\n\n## Open questions\n\n- None\n' > "$proj/tk/T-3.md"
+printf '# T-4\n\n## Depends on\n\n- T-9\n' > "$proj/tk/T-4.md"
+cp "$root/flow/wave-check.sh" "$proj/.agents/flow/"
+out="$(cd "$proj" && .agents/flow/wave-check.sh tk/T-2.md tk/T-3.md tk/T-4.md 2>&1)"; code=$?
+expect "wave check" "  the messages?" "$out"
+expect "wave check" "T-1: landed on main" "$out"
+expect "wave check" "T-3: NOT READY, it is in this same set" "$out"
+expect "wave check" "T-9: NOT READY, no commit for it on main" "$out"
+expect "wave check" "QUESTIONS: 2" "$out"
+expect "wave check" "NOT READY: 2" "$out"
+[ "$code" -eq 1 ] || say_fail "wave check: exit $code with questions open"
+out="$(cd "$proj" && .agents/flow/wave-check.sh tk/T-3.md 2>&1)" || say_fail "wave check: a ready ticket failed: $out"
+echo "ok: wave check"
+
 if [ "$fail" -ne 0 ]; then
   echo "RESULT: FAIL"
   exit 1

@@ -181,6 +181,14 @@ The Dev environment section has no command to trigger a job.
   criteria. More than 5 means the ticket is too big: split it.
 - Mark any detail the brief doesn't give, like an exact message, a limit, or
   a sort order, with `(assumption)`, and list it under "Assumptions".
+- Put under the draft's "Open questions", not "Assumptions", what only the
+  owner can settle: a value nobody gave that the app needs to run, like an
+  email address or a secret's name; a choice of how to store or run
+  something that a reviewer would judge, like where a rate limit keeps its
+  counts; and every place where the draft and a design record disagree,
+  with both sides quoted. These stop a run halfway when nobody asked
+  first. Skip anything `AGENTS.md` already settles under "Accepted
+  trade-offs".
 - When a goal uses a vague word like "fast", "big", or "easy", turn it into
   a criterion with a number marked `(assumption)` in the ticket for that
   goal, like "with `1000` items, the command exits within `5` seconds", or
@@ -188,6 +196,12 @@ The Dev environment section has no command to trigger a job.
 - When a Story needs something that doesn't exist in another part of the
   system, like a new endpoint or table, write that as its own Task with its
   own criteria, and list the Task under the Story's "Depends on".
+- When two or more drafts need the same new shared piece, like an error
+  format and the handler that writes it, a base class, a settings value, or
+  a helper, write that piece as its own Task with its own criteria, and
+  list the Task under "Depends on" in every draft that uses it. Never leave
+  it for whichever draft is built first: drafts built at the same time
+  would each write their own copy.
 - List under "Depends on" only drafts the ticket can't be built or tested
   without. "Comes after" is not a dependency: import doesn't need export.
 - Give a Spike only the goal it researches.
