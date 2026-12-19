@@ -179,6 +179,12 @@ the `PreToolUse` entry to it:
 Fill in its `TAILOR` line with your host's production commands. It also
 blocks `supabase link`, so only you choose which project the CLI points at.
 
+The gate doesn't run in Claude project threads, which skip every hook in
+`.claude/settings.json` (see "What threads pick up from your repositories"
+in the [Claude projects docs](https://code.claude.com/docs/en/claude-projects)).
+There the only layer is the first one: no production credentials in the
+cloud environment, and no token in it that can deploy to production.
+
 ## 7. Run the same checks in CI
 
 ```sh

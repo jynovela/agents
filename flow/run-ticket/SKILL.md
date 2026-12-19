@@ -32,7 +32,10 @@ the agent it names, call the script again, and do what it prints. Read
    endpoint, a CLI flag, or an environment variable? If yes, and
    `.agents/skills/api-agent/` exists, use `--api` in step 3.
 
-3. **Start.** From the project root run one of:
+3. **Start.** From the project root, run `.agents/shared/session-start.sh`
+   once in this checkout. It turns on the git hooks. Claude Code's
+   SessionStart hook doesn't run in every kind of session, such as Claude
+   project threads. Then run one of:
 
    ```sh
    .agents/flow/ticket.sh start <ticket-id>
