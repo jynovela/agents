@@ -81,6 +81,31 @@ Then the script prints `DONE`, and you test.
   `openapi.yaml`), the script takes the base's copy and runs the spec
   command on the merged code instead of asking. `MERGE_BASE=0` turns it
   off.
+- **Simple merge conflicts don't stop the run.** When every conflict in that
+  merge is either the generated spec or a Markdown file where both sides
+  only added lines at the same spot, such as two tickets each adding a
+  README bullet, the script redoes the merge by itself. It keeps both
+  sides' lines, this ticket's first, and flags the file so a person checks
+  it reads well. A conflict where a side changed or removed a line, or any
+  conflict in code, still undoes the merge and asks. `MERGE_SIMPLE=0` in
+  `.agents/local/ticket.sh` turns it off.
+- **Clashing Django migrations are renumbered.** Two tickets that run side
+  by side often each add the next migration in the same app, such as
+  `core/0004_a.py` and `core/0004_b.py`. Once one lands, the other's merge
+  leaves the app with two leaf migrations, so the app won't start and
+  Verify fails on something Implementer-Agent never saw. After every merge
+  of the base branch, `.agents/shared/migration-renumber.sh` moves the
+  ticket's own migrations after the base's last one (`0004_b.py` becomes
+  `0005_b.py`, and a companion such as `0004_b.sql` moves with it), points
+  the first of them at the base's last migration, and rewrites references
+  to the old names in migration files and in the files the ticket changed.
+  The script commits it as `ITEM-12: renumber migrations after merging
+  main` (with your ticket and base) and flags it. It only reads migration files; it never imports
+  Django or touches a database. When it can't fix the clash safely, such as
+  when the base itself has two leaves, it changes nothing and asks.
+  `MIGRATION_RENUMBER` in `.agents/local/ticket.sh` is `auto` by default
+  (on when `manage.py` is at the repo root), `1` for always, or `0` for
+  never.
 - **Docs before Verify.** Implementer-Agent may not edit docs, so a
   criterion that checks a doc can only pass once Docs-Agent has run.
   Docs-Agent therefore runs before Test-Agent verifies. Implementer-Agent

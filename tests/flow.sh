@@ -529,6 +529,76 @@ expect "spec-only conflict" "MODE: verify" "$out"
 [ "$(cat "$proj/openapi.yaml" | tr -d ' ')" = "$(wc -l < "$proj/work.txt" | tr -d ' ')" ] || say_fail "spec-only conflict: spec not regenerated from merged code"
 echo "ok: merge conflicts ask, spec-only conflicts regenerate"
 
+# A Markdown conflict where both sides only added lines keeps both and goes
+# on. One where a side changed a line asks.
+proj="$tmp/mdadd"; spec_project "$proj"
+printf 'top\nend\n' > "$proj-other/README.md"; push_other "$proj" "readme"
+git -C "$proj" pull -q origin main
+t start ITEM-23 >/dev/null; agent 'Mode: Write' >/dev/null; agent "$IMPL_PLAIN" >/dev/null
+printf 'top\nmine\nend\n' > "$proj/README.md"
+printf 'top\ntheirs\nend\n' > "$proj-other/README.md"; push_other "$proj" "readme theirs"
+out="$(agent 'docs')";                            expect "md add-only" "Both sides only added lines in README.md" "$out"
+expect "md add-only" "MODE: verify" "$out"
+[ "$(cat "$proj/README.md")" = "$(printf 'top\nmine\ntheirs\nend')" ] || say_fail "md add-only: README.md is $(cat "$proj/README.md")"
+[ -z "$(git -C "$proj" status --porcelain)" ] || say_fail "md add-only: tree left dirty"
+
+proj="$tmp/mdchange"; spec_project "$proj"
+printf 'top\nend\n' > "$proj-other/README.md"; push_other "$proj" "readme"
+git -C "$proj" pull -q origin main
+t start ITEM-24 >/dev/null; agent 'Mode: Write' >/dev/null; agent "$IMPL_PLAIN" >/dev/null
+printf 'top changed\nend\n' > "$proj/README.md"
+printf 'top other\nend\n' > "$proj-other/README.md"; push_other "$proj" "readme theirs"
+out="$(agent 'docs')";                            expect "md changed" "ASK: merging origin/main into ticket/item-24 conflicts in: README.md" "$out"
+echo "ok: add-only Markdown conflicts keep both sides"
+
+# After the merge, the ticket's own Django migrations that clash with ones
+# the base added are renumbered after them, with their companion files and
+# references, and committed.
+mig() { # mig <file> <dependency or ""> [extra line]
+  local deps=""
+  [ -n "$2" ] && deps="(\"core\", \"$2\"),"
+  printf 'from django.db import migrations\n\n\nclass Migration(migrations.Migration):\n    dependencies = [%s]\n    operations = []\n%s\n' "$deps" "${3:-}" > "$1"
+}
+mig_project() {
+  spec_project "$1"
+  cp "$root/shared/migration-renumber.sh" "$1/.agents/shared/"
+  git -C "$1" add -A; git -C "$1" commit -q -m renumber; git -C "$1" push -q origin main
+  git -C "$1-other" pull -q origin main
+  mkdir -p "$1-other/core/migrations"
+  : > "$1-other/manage.py"; : > "$1-other/core/migrations/__init__.py"
+  mig "$1-other/core/migrations/0001_initial.py" ""
+  push_other "$1" "core app"
+  git -C "$1" pull -q origin main
+}
+proj="$tmp/mig"; mig_project "$proj"
+t start ITEM-25 >/dev/null; agent 'Mode: Write' >/dev/null
+mig "$proj/core/migrations/0002_b.py" 0001_initial 'SQL = "0002_b.sql"'
+echo "select 1;" > "$proj/core/migrations/0002_b.sql"
+echo "See core/migrations/0002_b.py." > "$proj/NOTES.md"
+agent "$IMPL_PLAIN" >/dev/null
+# Another ticket lands its own 0002 meanwhile.
+mig "$proj-other/core/migrations/0002_a.py" 0001_initial; push_other "$proj" "other ticket's migration"
+out="$(agent 'docs')";                            expect "migration renumber" "Renumbered this ticket's migrations" "$out"
+expect "migration renumber" "MODE: verify" "$out"
+[ -f "$proj/core/migrations/0003_b.py" ] && [ -f "$proj/core/migrations/0003_b.sql" ] || say_fail "migration renumber: files not renamed: $(ls "$proj/core/migrations")"
+[ ! -e "$proj/core/migrations/0002_b.py" ] || say_fail "migration renumber: old file left"
+grep -q '("core", "0002_a")' "$proj/core/migrations/0003_b.py" || say_fail "migration renumber: dependency not moved to 0002_a"
+grep -q '"0003_b.sql"' "$proj/core/migrations/0003_b.py" || say_fail "migration renumber: companion reference not updated"
+grep -q '0003_b.py' "$proj/NOTES.md" || say_fail "migration renumber: reference in a changed doc not updated"
+git -C "$proj" log -1 --format=%s | grep -qx 'ITEM-25: renumber migrations after merging main' || say_fail "migration renumber: no renumber commit"
+[ -z "$(git -C "$proj" status --porcelain)" ] || say_fail "migration renumber: tree left dirty"
+
+# A clash it can't fix (the base itself has two leaves) asks and changes nothing.
+proj="$tmp/migbad"; mig_project "$proj"
+t start ITEM-26 >/dev/null; agent 'Mode: Write' >/dev/null
+mig "$proj/core/migrations/0002_b.py" 0001_initial
+agent "$IMPL_PLAIN" >/dev/null
+mig "$proj-other/core/migrations/0002_a.py" 0001_initial
+mig "$proj-other/core/migrations/0002_c.py" 0001_initial; push_other "$proj" "two leaves"
+out="$(agent 'docs')";                            expect "migration unfixable" "couldn't be renumbered by the script" "$out"
+[ -f "$proj/core/migrations/0002_b.py" ] && [ -z "$(git -C "$proj" status --porcelain)" ] || say_fail "migration unfixable: tree changed"
+echo "ok: clashing migrations renumbered after a merge"
+
 # 8. wave-check.sh lists open questions and dependencies that haven't landed
 # or sit in the same set, and fails until there are none.
 proj="$tmp/wave"; new_project "$proj"
