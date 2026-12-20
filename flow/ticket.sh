@@ -67,6 +67,19 @@ SPEC_FILE="openapi.yaml"
 # conflict stops the run and asks. 0 turns it off.
 MERGE_BASE=1
 
+# Renumber the ticket's own Django migrations after each merge of the base
+# branch, when another ticket landed migrations with the same numbers in the
+# same app (.agents/shared/migration-renumber.sh). The fix is committed as
+# "<ticket>: renumber migrations after merging <base>". "auto" turns it on
+# when manage.py is at the repo root; 1 always; 0 never.
+MIGRATION_RENUMBER=auto
+
+# Redo a merge of the base branch by itself when every conflict is a simple
+# one: a Markdown file where both sides only added lines at the same spot
+# (both are kept, the ticket's first), or the generated spec. Any other
+# conflict undoes the merge and asks. 0 turns it off.
+MERGE_SIMPLE=1
+
 # TAILOR: the seed data files a "seed-add" standing approval may add rows to
 # (extended regex).
 SEED_FILES='(^|/)seed[^/]*\.sql$'
@@ -287,11 +300,74 @@ regen_spec() {
   fi
 }
 
-# Merges the base branch into the ticket branch. On a conflict it aborts the
-# merge, sets an ASK and returns 1. A conflict only in SPEC_FILE is solved by
-# running the spec command on the merged code.
+# True when a conflicted Markdown file only has hunks where both sides added
+# lines and neither changed or removed a base line. Then both can be kept.
+add_only_md() {
+  local f="$1" d rc
+  case "$f" in *.md) ;; *) return 1 ;; esac
+  d="$(mktemp -d)"
+  git show ":2:$f" > "$d/ours" 2>/dev/null || { rm -rf "$d"; return 1; }
+  git show ":3:$f" > "$d/theirs" 2>/dev/null || { rm -rf "$d"; return 1; }
+  git show ":1:$f" > "$d/base" 2>/dev/null || : > "$d/base"
+  git merge-file -p --diff3 "$d/ours" "$d/base" "$d/theirs" > "$d/diff3" 2>/dev/null
+  # Fails on any line between a ||||||| and its ======= marker: a base line
+  # one side changed.
+  awk '/^\|\|\|\|\|\|\| /{inbase=1; next} /^=======$/{inbase=0; next} inbase{bad=1} END{exit bad}' "$d/diff3"
+  rc=$?
+  if [ "$rc" -eq 0 ]; then
+    git merge-file -p --union "$d/ours" "$d/base" "$d/theirs" > "$f" && git add -- "$f" || rc=1
+  fi
+  rm -rf "$d"
+  return "$rc"
+}
+
+# After a merge of the base branch, renumbers the ticket's own Django
+# migrations that clash with the base's and commits the change. Sets an ASK
+# and returns 1 when it can't. Does nothing when there's no clash, so it is
+# safe to run after every merge, and after a merge done by hand.
+renumber_migrations() {
+  local target="$1" log out
+  case "$MIGRATION_RENUMBER" in
+    1) ;;
+    auto) [ -f manage.py ] || return 0 ;;
+    *) return 0 ;;
+  esac
+  [ -x .agents/shared/migration-renumber.sh ] || return 0
+  log=".runs/$id/migrations.txt"
+  echo "== $(date -u '+%H:%M:%S') migration-renumber.sh $target" >> "$log"
+  if ! out="$(.agents/shared/migration-renumber.sh "$target" 2>&1)"; then
+    echo "$out" >> "$log"
+    git reset -q --hard HEAD >> "$log" 2>&1
+    put ask "after merging $target into $(get branch), the ticket's migrations clash with the base's and couldn't be renumbered by the script. Read $log."
+    put script_step merge
+    return 1
+  fi
+  [ -n "$out" ] && echo "$out" >> "$log"
+  [ -n "$(git status --porcelain)" ] || return 0
+  git add -A
+  if git commit -q -m "$id: renumber migrations after merging $(get base)
+
+$out" >> "$log" 2>&1; then
+    event commit agent=migration-renumber label=migration-renumber commit="$(git rev-parse --short HEAD)"
+    flag "Migrations renumbered after merging $target: see $log"
+    echo "Renumbered this ticket's migrations after the ones $target added:"
+    echo "$out" | sed 's/^/  /'
+    push_branch
+  else
+    git reset -q --hard HEAD >> "$log" 2>&1
+    put ask "the commit of the renumbered migrations was refused on ticket $id, most likely by the pre-commit hook. Read $log."
+    put script_step merge
+    return 1
+  fi
+}
+
+# Merges the base branch into the ticket branch, then renumbers clashing
+# migrations. On a conflict it redoes the merge by itself when every
+# conflict is simple (MERGE_SIMPLE): the generated SPEC_FILE, regenerated
+# from the merged code, or a Markdown file where both sides only added
+# lines. Otherwise it aborts the merge, sets an ASK and returns 1.
 merge_base() {
-  local base target log conflicts cmd
+  local base target log conflicts cmd f hard="" simple="" spec=0
   [ "$MERGE_BASE" = 1 ] || return 0
   base="$(get base)"
   log=".runs/$id/merge.txt"
@@ -306,25 +382,52 @@ merge_base() {
     fi
   fi
   if git merge-base --is-ancestor "$target" HEAD; then
-    return 0
+    renumber_migrations "$target"
+    return
   fi
   if git merge -q --no-edit -m "$id: merge $base" "$target" >> "$log" 2>&1; then
     event merge base="$base" commit="$(git rev-parse --short HEAD)"
     echo "Merged $target into $(get branch)."
     push_branch
-    return 0
+    renumber_migrations "$target"
+    return
   fi
   conflicts="$(git diff --name-only --diff-filter=U)"
   cmd="$(spec_cmd)"
-  if [ -n "$conflicts" ] && [ "$conflicts" = "$SPEC_FILE" ] && [ "$SPEC_REGEN" = 1 ] && [ -n "$cmd" ]; then
-    git checkout -q --theirs -- "$SPEC_FILE"
-    if bash -c "$cmd" >> "$log" 2>&1 < /dev/null && git add -A &&
-       git commit -q --no-edit -m "$id: merge $base, API spec regenerated" >> "$log" 2>&1; then
-      event merge base="$base" commit="$(git rev-parse --short HEAD)"
-      echo "Merged $target into $(get branch). Only $SPEC_FILE conflicted, so it was regenerated from the merged code."
-      push_branch
-      return 0
+  if [ -n "$conflicts" ]; then
+    while IFS= read -r f; do
+      if [ "$f" = "$SPEC_FILE" ] && [ "$SPEC_REGEN" = 1 ] && [ -n "$cmd" ]; then
+        spec=1
+      elif [ "$MERGE_SIMPLE" = 1 ] && add_only_md "$f"; then
+        simple="$simple $f"
+      else
+        hard="$hard $f"
+      fi
+    done <<< "$conflicts"
+  fi
+  if [ -n "$conflicts" ] && [ -z "$hard" ]; then
+    if [ "$spec" = 1 ]; then
+      git checkout -q --theirs -- "$SPEC_FILE"
+      bash -c "$cmd" >> "$log" 2>&1 < /dev/null || hard=" $SPEC_FILE (the spec command failed)"
     fi
+  fi
+  if [ -n "$conflicts" ] && [ -z "$hard" ] && git add -A &&
+     git commit -q --no-edit -m "$id: merge $base$( [ "$spec" = 1 ] && echo ", API spec regenerated")$( [ -n "$simple" ] && echo ", kept both sides' added lines in$simple")" >> "$log" 2>&1; then
+    event merge base="$base" commit="$(git rev-parse --short HEAD)"
+    if [ "$spec" = 1 ] && [ -z "$simple" ]; then
+      echo "Merged $target into $(get branch). Only $SPEC_FILE conflicted, so it was regenerated from the merged code."
+    elif [ "$spec" = 1 ]; then
+      echo "Merged $target into $(get branch). $SPEC_FILE conflicted, so it was regenerated from the merged code."
+    else
+      echo "Merged $target into $(get branch)."
+    fi
+    if [ -n "$simple" ]; then
+      echo "Both sides only added lines in$simple, so both were kept, this ticket's first."
+      flag "Merge of $target kept both sides' added lines in$simple: check they read well together"
+    fi
+    push_branch
+    renumber_migrations "$target"
+    return
   fi
   git merge --abort >> "$log" 2>&1
   if [ -n "$conflicts" ]; then
