@@ -74,13 +74,14 @@ check_scope() {
 }
 
 # True when $1 holds a long token that mixes letters and digits, or a known
-# key prefix. Names made of short words joined by _, - or / don't count,
+# key prefix. Names made of short words joined by _, - or / don't count (up to
+# 12 letters and digits each, or 20 when all lowercase letters),
 # including paths that start or end with a slash, like /api/v1/operator/imports,
 # nor do Django migration names made of a number and lowercase words.
 secret_like() {
   echo "$1" | grep -Eq -- '(-----BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9]{20,}|xox[abpr]-)' \
     || echo "$1" | grep -Eo '[A-Za-z0-9_+/=-]{24,}' | grep -v '^-*$' \
-         | grep -Ev '^/?([A-Za-z0-9]{1,12}[_/-])+[A-Za-z0-9]{1,12}/?$' \
+         | grep -Ev '^/?(([A-Za-z0-9]{1,12}|[a-z]{1,20})[_/-])+([A-Za-z0-9]{1,12}|[a-z]{1,20})/?$' \
          | grep -Ev '^[0-9]{4}(_[a-z]+)+$' | grep -Eq '[0-9]'
 }
 
