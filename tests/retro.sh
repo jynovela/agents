@@ -72,7 +72,7 @@ run() { (cd "$co" && TMPDIR="$tasks" MY_API_TOKEN="$varval" "$cap" --projects-di
 dest="$tmp/records"
 out="$(run --dest "$dest" --ticket ITEM-1)"; code=$?
 [ "$code" -eq 0 ] || { say_fail "capture: exit $code"; echo "$out" | sed 's/^/    /'; }
-echo "$out" | grep -q '^CAPTURED: lane lane-one, 2 transcripts, 1 task outputs' || say_fail "capture: unexpected summary: $out"
+grep -q '^CAPTURED: lane lane-one, 2 transcripts, 1 task outputs' <<< "$out" || say_fail "capture: unexpected summary: $out"
 [ -f "$dest/sessions/lane-one/-work/s-one.jsonl" ] || say_fail "capture: the session that worked in the checkout wasn't copied"
 [ -f "$dest/sessions/lane-one/-work/s-one/subagents/agent-a.jsonl" ] || say_fail "capture: its subagent transcript wasn't copied"
 [ -f "$dest/sessions/lane-one/tasks/s-one/b1.output" ] || say_fail "capture: its background output wasn't copied"
@@ -81,7 +81,7 @@ echo "$out" | grep -q '^CAPTURED: lane lane-one, 2 transcripts, 1 task outputs' 
 [ -f "$dest/lanes/lane-one/lane-one/runs/events.jsonl" ] || say_fail "capture: .runs/events.jsonl wasn't copied"
 [ -f "$dest/lanes/lane-one/lane-one/runs-file-times.tsv" ] || say_fail "capture: the file-times list is missing"
 [ -s "$dest/lanes/lane-one/lane-one/git-log.txt" ] || say_fail "capture: the git log is missing"
-find "$dest" -name '.env*' | grep -q . && say_fail "capture: an .env file was copied"
+grep -q . <<< "$(find "$dest" -name '.env*')" && say_fail "capture: an .env file was copied"
 for s in "$envval" "$varval" "$tok"; do
   grep -rqF -- "$s" "$dest" && say_fail "capture: a planted secret (${#s} characters) is still in the records"
 done
@@ -90,7 +90,7 @@ grep -qF '[REDACTED:MY_API_TOKEN]' "$dest/sessions/lane-one/-work/s-one.jsonl" |
 grep -qF '[REDACTED:github-pat]' "$dest/sessions/lane-one/-work/s-one.jsonl" || say_fail "capture: the gitleaks finding wasn't labeled"
 grep -qF 'http://localhost:3000' "$dest/sessions/lane-one/-work/s-one.jsonl" || say_fail "capture: a plain local URL was redacted"
 for s in "$envval" "$varval" "$tok"; do
-  echo "$out" | grep -qF -- "$s" && say_fail "capture: printed a secret"
+  grep -qF -- "$s" <<< "$out" && say_fail "capture: printed a secret"
 done
 [ "$(wc -l < "$dest/capture-log.tsv" | tr -d ' ')" = "2" ] || say_fail "capture: capture-log.tsv should have a header and one row"
 echo "ok: capture and redaction"
@@ -99,21 +99,21 @@ echo "ok: capture and redaction"
 dest2="$tmp/records2"
 out="$(FAKE_GITLEAKS_STUCK=1 run --dest "$dest2")"; code=$?
 [ "$code" -eq 1 ] || say_fail "fail closed: exit $code, want 1"
-echo "$out" | grep -q '^CAPTURE FAILED: gitleaks still finds secrets' || say_fail "fail closed: no CAPTURE FAILED line: $out"
+grep -q '^CAPTURE FAILED: gitleaks still finds secrets' <<< "$out" || say_fail "fail closed: no CAPTURE FAILED line: $out"
 [ -z "$(find "$dest2" -type f 2>/dev/null)" ] || say_fail "fail closed: files were copied"
 echo "ok: fails closed"
 
 # 3. Refusals: no destination, a destination inside a repo, no gitleaks.
-out="$(RETRO_DEST='' run)"; [ $? -eq 1 ] && echo "$out" | grep -q 'give --dest' || say_fail "refuse: ran with no destination"
-out="$(run --dest "$co/records")"; [ $? -eq 1 ] && echo "$out" | grep -q 'inside a git repository' || say_fail "refuse: wrote records inside the checkout"
+out="$(RETRO_DEST='' run)"; [ $? -eq 1 ] && grep -q 'give --dest' <<< "$out" || say_fail "refuse: ran with no destination"
+out="$(run --dest "$co/records")"; [ $? -eq 1 ] && grep -q 'inside a git repository' <<< "$out" || say_fail "refuse: wrote records inside the checkout"
 [ ! -e "$co/records" ] || say_fail "refuse: made a records folder inside the checkout"
 out="$(cd "$co" && PATH="/usr/bin:/bin" "$cap" --dest "$tmp/r3" --projects-dir "$pd" 2>&1)"
-[ $? -eq 1 ] && echo "$out" | grep -q 'gitleaks is not installed' || say_fail "refuse: ran without gitleaks: $out"
+[ $? -eq 1 ] && grep -q 'gitleaks is not installed' <<< "$out" || say_fail "refuse: ran without gitleaks: $out"
 echo "ok: refusals"
 
 # 4. --check copies nothing.
 out="$(run --dest "$tmp/r4" --check)"; code=$?
-[ "$code" -eq 0 ] && echo "$out" | grep -q '^CAPTURE READY' || say_fail "check: $out"
+[ "$code" -eq 0 ] && grep -q '^CAPTURE READY' <<< "$out" || say_fail "check: $out"
 [ -z "$(find "$tmp/r4" -type f)" ] || say_fail "check: files were copied"
 echo "ok: --check"
 
@@ -125,13 +125,13 @@ git -C "$proj" init -q -b main
 mkdir -p "$proj/.agents/local"
 echo "RETRO_CAPTURE_CMD='.agents/shared/retro-capture.sh --dest \"$proj/records\"'" > "$proj/.agents/local/ticket.sh"
 out="$(cd "$proj" && .agents/shared/doctor.sh 2>&1)"
-echo "$out" | grep -q '^FAIL: RETRO_CAPTURE_CMD is set, but the capture can.t run: the records folder .* is inside a git repository' ||
+grep -q '^FAIL: RETRO_CAPTURE_CMD is set, but the capture can.t run: the records folder .* is inside a git repository' <<< "$out" ||
   { say_fail "doctor: a records folder inside the repo wasn't caught:"; echo "$out" | grep -i -A1 retro | sed 's/^/    /'; }
 echo "RETRO_CAPTURE_CMD='.agents/shared/retro-capture.sh --dest \"$tmp/records5\"'" > "$proj/.agents/local/ticket.sh"
 out="$(cd "$proj" && .agents/shared/doctor.sh 2>&1)"
-echo "$out" | grep -q '^CAPTURE READY' || { say_fail "doctor: a good setting wasn't reported ready:"; echo "$out" | grep -i -A1 retro | sed 's/^/    /'; }
+grep -q '^CAPTURE READY' <<< "$out" || { say_fail "doctor: a good setting wasn't reported ready:"; echo "$out" | grep -i -A1 retro | sed 's/^/    /'; }
 out="$(cd "$proj" && rm .agents/local/ticket.sh && .agents/shared/doctor.sh 2>&1)"
-echo "$out" | grep -q 'Retro capture' && say_fail "doctor: checked the capture with the setting off"
+grep -q 'Retro capture' <<< "$out" && say_fail "doctor: checked the capture with the setting off"
 echo "ok: doctor"
 
 # 6. The analysis turns the made-up records into the expected tables.
@@ -186,17 +186,17 @@ chk() { (cd "$tmp/clean" && "$root/skills/retro/check.sh" "$1" 2>&1); }
 out="$(chk "$good")"; [ $? -eq 0 ] || { say_fail "retro check: a good retro failed:"; echo "$out" | grep FAIL | sed 's/^/    /'; }
 bad="$tmp/records-r/retro/bad.md"
 sed 's/^- tests | 0.17 h/- tests | 0.42 h/' "$good" > "$bad"
-out="$(chk "$bad")"; [ $? -eq 1 ] && echo "$out" | grep -q 'the number 0.42 h' || say_fail "retro check: a made-up number passed"
+out="$(chk "$bad")"; [ $? -eq 1 ] && grep -q 'the number 0.42 h' <<< "$out" || say_fail "retro check: a made-up number passed"
 sed 's/^- Run the suite in the foreground/- Skip the acceptance tests in Verify/' "$good" > "$bad"
-out="$(chk "$bad")"; [ $? -eq 1 ] && echo "$out" | grep -q 'removes or loosens' || say_fail "retro check: an action that skips tests passed"
+out="$(chk "$bad")"; [ $? -eq 1 ] && grep -q 'removes or loosens' <<< "$out" || say_fail "retro check: an action that skips tests passed"
 sed 's/ | evidence: sessions[^ ]*//' "$good" > "$bad"
-out="$(chk "$bad")"; [ $? -eq 1 ] && echo "$out" | grep -q 'no "evidence:' || say_fail "retro check: a time sink with no evidence passed"
+out="$(chk "$bad")"; [ $? -eq 1 ] && grep -q 'no "evidence:' <<< "$out" || say_fail "retro check: a time sink with no evidence passed"
 grep -v '^Cost:' "$good" > "$bad"
-out="$(chk "$bad")"; [ $? -eq 1 ] && echo "$out" | grep -q 'missing the heading "Cost:"' || say_fail "retro check: a missing heading passed"
+out="$(chk "$bad")"; [ $? -eq 1 ] && grep -q 'missing the heading "Cost:"' <<< "$out" || say_fail "retro check: a missing heading passed"
 # --since last starts where the last retro ended.
 mkdir -p "$tmp/rl/retro" && cp -R "$fx/records/." "$tmp/rl/" && : > "$tmp/rl/retro/2026-12-01.md"
 out="$("$root/shared/retro-analyze.sh" --records "$tmp/rl" --since last --until 2026-12-02 2>&1)"
-echo "$out" | grep -q 'analysis/2026-12-01_2026-12-02' || say_fail "analysis: --since last didn't start at the last retro: $out"
+grep -q 'analysis/2026-12-01_2026-12-02' <<< "$out" || say_fail "analysis: --since last didn't start at the last retro: $out"
 echo "ok: retro check"
 
 if [ "$fail" -ne 0 ]; then

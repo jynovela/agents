@@ -94,7 +94,7 @@ for agent in review security; do
 
   write_report "$tmp/bad.md" "$good_route" "$bad_auth"
   out="$(risky_fails env BASE=main "$check" "$tmp/bad.md" main)"
-  if echo "$out" | grep -qF 'risky line src/auth.ts:1'; then
+  if grep -qF 'risky line src/auth.ts:1' <<< "$out"; then
     ok "$agent: a report that lists src/authXts for src/auth.ts fails"
   else
     say_fail "$agent: a report that lists the wrong file (src/authXts) passes the risky-lines step"
@@ -118,9 +118,9 @@ for f in agents/*/check.sh agents/*/tools/*.sh shared/*.sh flow/*.sh flow/*/*.sh
       case "$flags" in *F*) continue ;; esac
       body="${p#*\"}"
       # sed -n "${n}p" and "${a},${b}p" print lines by number; that isn't a pattern.
-      echo "$p" | grep -Eq '^sed -n "\$\{[a-z_#:*%]+\}(,\$\{[0-9a-z_]+\})?p' && continue
+      grep -Eq '^sed -n "\$\{[a-z_#:*%]+\}(,\$\{[0-9a-z_]+\})?p' <<< "$p" && continue
       body="$(echo "$body" | sed -E "s/\\\$\\{?($REGEX_VARS)\\}?//g")"
-      echo "$body" | grep -Eq '\$\{?[a-z_]' || continue
+      grep -Eq '\$\{?[a-z_]' <<< "$body" || continue
       say_fail "$f:$n puts a variable into a pattern without rx_escape or grep -F: $p"
       hits=$((hits + 1))
     done <<< "$(echo "${l#*:}" | grep -oE '(grep|sed)( -[A-Za-z]+)*( --)? "[^"]*' || true)"

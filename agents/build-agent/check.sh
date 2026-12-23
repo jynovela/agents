@@ -47,7 +47,7 @@ check_headings "$report" "### Build-Agent report" "Steps before:" \
 
 rep="$(echo "$report" | sed 's/[.[\*^$()+?{|]/\\&/g')"
 check_scope "$EDITABLE|^$rep\$"
-if changed_files | grep -Eq "$NOT_EDITABLE"; then
+if grep -Eq "$NOT_EDITABLE" <<< "$(changed_files)"; then
   say_fail "dev/deploy.sh changed. Only a person changes the deploy script."
 fi
 
@@ -72,7 +72,7 @@ run_guard() {
   fails="$(echo "$out" | grep '^FAIL: ' | sed 's/^FAIL: //' | grep -Ev "^$(rx_escape "$report")[: ]" || true)"
   if [ -n "$fails" ]; then
     while IFS= read -r l; do say_fail "$l"; done <<< "$fails"
-  elif echo "$last" | grep -Eq "^$(rx_escape "$name") checks: "; then
+  elif grep -Eq "^$(rx_escape "$name") checks: " <<< "$last"; then
     echo "Passed."
   else
     say_fail "$name didn't finish. Its last line: $last"
@@ -111,11 +111,11 @@ while IFS= read -r l; do
   if [ "$state" = FAIL ]; then
     red="$red $name,"
     line="$(echo "$failing" | grep -F -- "- $name |" | head -1)"
-    if ! echo "$line" | grep -q 'owner:'; then
+    if ! grep -q 'owner:' <<< "$line"; then
       say_fail "$name fails, but \"Failing steps\" has no \"- $name | ... | owner: ...\" line"
     fi
     want="$(echo "$STEP_OWNERS" | grep -F -- "$name|" | head -1 | cut -d'|' -f2)"
-    if [ -n "$want" ] && ! echo "$line" | grep -qF -- "owner: $want"; then
+    if [ -n "$want" ] && ! grep -qF -- "owner: $want" <<< "$line"; then
       say_fail "$name always belongs to $want. Write \"owner: $want\" on its \"Failing steps\" line."
     fi
   fi
@@ -131,13 +131,13 @@ while IFS= read -r l; do
   if [ -z "$step" ]; then
     say_fail "\"Fixed\" line has no \"fixes: <step>\": $l"
     hits=$((hits + 1))
-  elif echo "$red" | grep -qF -- " $step,"; then
+  elif grep -qF -- " $step," <<< "$red"; then
     say_fail "\"Fixed\" says it fixes $step, but $step still fails. Undo the fix and list it under \"Needs approval\"."
     hits=$((hits + 1))
   fi
 done <<< "$fixed"
 for f in $mine; do
-  if ! echo "$fixed" | grep -qF -- "$f"; then
+  if ! grep -qF -- "$f" <<< "$fixed"; then
     say_fail "$f changed, but isn't under \"Fixed\""
     hits=$((hits + 1))
   fi
@@ -156,7 +156,7 @@ if [ -z "$gaps" ]; then
 else
   while IFS= read -r l; do
     name="$(echo "$l" | sed -E 's/^CI_MISSING ([^:]*):.*/\1/')"
-    if echo "$approval" | grep -qF -- "CI_MISSING $name"; then
+    if grep -qF -- "CI_MISSING $name" <<< "$approval"; then
       echo "Listed: $name"
     else
       say_fail "CI doesn't run the \"$name\" step, but \"Needs approval\" has no line with \"why: CI_MISSING $name\""
@@ -182,12 +182,12 @@ if [ -f logs/deploy.log ]; then
   if grep -q 'START deploy staging' logs/deploy.log && [ -n "$red" ]; then
     say_fail "deployed to staging while steps fail:$red"
   fi
-  if grep -q 'OK deploy staging' logs/deploy.log && ! echo "$deploy" | grep -q 'staging: deployed'; then
+  if grep -q 'OK deploy staging' logs/deploy.log && ! grep -q 'staging: deployed' <<< "$deploy"; then
     say_fail "staging was deployed, but \"Deploy\" doesn't say \"- staging: deployed\""
   fi
 else
   echo "No deploys."
-  if echo "$deploy" | grep -q 'staging: deployed'; then
+  if grep -q 'staging: deployed' <<< "$deploy"; then
     say_fail "\"Deploy\" says staging was deployed, but logs/deploy.log has no deploy"
   fi
 fi

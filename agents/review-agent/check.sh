@@ -45,7 +45,7 @@ check_quote() {
   text="$(sed -n "${n}p" "$file")"
   if [ "${#quote}" -lt 5 ]; then
     say_fail "$where: quote in backticks missing or under 5 characters; quote enough of the line to identify it"
-  elif ! printf '%s\n' "$text" | grep -qF -- "$quote"; then
+  elif ! grep -qF -- "$quote" <<< "$text"; then
     say_fail "$where: $file line $n doesn't contain the quote. Get the line from review-diff.sh or grep -n."
   else
     echo "  OK  $where $file:$n"
@@ -71,7 +71,7 @@ while IFS= read -r line; do
     say_fail "criterion line lacks \"C<n>:\" or \"status: MET|NOT MET|UNCLEAR\": ${line:0:60}"
     continue
   fi
-  if echo "$line" | grep -q 'test fix: *weakened' && ! echo "$line" | grep -Eq 'test fix: *weakened *-> *F[0-9]+'; then
+  if grep -q 'test fix: *weakened' <<< "$line" && ! grep -Eq 'test fix: *weakened *-> *F[0-9]+' <<< "$line"; then
     say_fail "$id says \"test fix: weakened\" but names no finding; write \"test fix: weakened -> F<n>\""
   fi
   [ "$status" = "NOT MET" ] && not_met=$((not_met + 1))
@@ -84,7 +84,7 @@ while IFS= read -r line; do
     continue
   fi
   check_quote "$id" "$file" "$n" "$quote"
-  echo "$line" | grep -Eq 'trace: *[^|]*->' || say_fail "$id is $status but has no \"trace: <input> -> <what the code does>\""
+  grep -Eq 'trace: *[^|]*->' <<< "$line" || say_fail "$id is $status but has no \"trace: <input> -> <what the code does>\""
 done <<< "$crit"
 
 echo "== Findings"
@@ -116,11 +116,11 @@ while IFS= read -r line; do
   elif [ "$sev" != "$want" ]; then
     say_fail "$id: rule $rule is $want, but the finding says $sev"
   fi
-  echo "$line" | grep -q 'problem:' || say_fail "$id: missing \"problem:\""
-  echo "$line" | grep -q 'fix:' || say_fail "$id: missing \"fix:\""
+  grep -q 'problem:' <<< "$line" || say_fail "$id: missing \"problem:\""
+  grep -q 'fix:' <<< "$line" || say_fail "$id: missing \"fix:\""
   file="${loc%:*}"
   n="${loc##*:}"
-  if [ -z "$file" ] || ! echo "$n" | grep -Eq '^[0-9]+$'; then
+  if [ -z "$file" ] || ! grep -Eq '^[0-9]+$' <<< "$n"; then
     say_fail "$id: location must be <file>:<line>, found \"$loc\""
     continue
   fi
@@ -156,13 +156,13 @@ while IFS= read -r item; do
   elif [ "$ref" = "drawn in" ]; then
     if [ -n "$spec" ] && [ -f "$spec" ]; then echo "  OK  drawn in $spec: ${item:0:50}"
     else say_fail "scope item says \"drawn in\", but the spec file \"$spec\" doesn't exist: ${item:0:60}"; fi
-  elif [ "$ref" = none ] && echo "$item" | grep -Eqi 'flag|option|env|variable|header|network|dependenc|removed|renamed'; then
+  elif [ "$ref" = none ] && grep -Eqi 'flag|option|env|variable|header|network|dependenc|removed|renamed' <<< "$item"; then
     say_fail "scope item is a kind that is always noticed, so it needs a finding, not \"-> none\": ${item:0:60}"
   elif [ "$ref" != none ]; then
     sev="$(printf '%s\n' "$finds" | grep -E "^ *- *$(rx_escape "$ref") *\|" | head -1 | awk -F'|' '{gsub(/^ +| +$/, "", $2); print $2}')"
     if [ -z "$sev" ]; then
       say_fail "scope item points to $ref, but there is no finding $ref"
-    elif [ "$sev" != Blocker ] || ! printf '%s\n' "$finds" | grep -E "^ *- *$(rx_escape "$ref") *\|" | grep -q 'rule: *scope'; then
+    elif [ "$sev" != Blocker ] || ! grep -q 'rule: *scope' <<< "$(printf '%s\n' "$finds" | grep -E "^ *- *$(rx_escape "$ref") *\|")"; then
       say_fail "scope item points to $ref, which must be a Blocker with rule: scope"
     else
       echo "  OK  $ref: ${item:0:50}"
@@ -178,11 +178,11 @@ while IFS= read -r loc; do
   entry="$(printf '%s\n' "$risky_sec" | grep -E "^ *- *$(rx_escape "$loc")[^0-9]" | head -1)"
   if [ -z "$entry" ]; then
     say_fail "risky line $loc isn't under \"Risky lines:\"; write \"serves C<n>\", \"-> F<n>\", or \"security flag\""
-  elif ! echo "$entry" | grep -Eq 'serves C[0-9]|-> *F[0-9]|security flag'; then
+  elif ! grep -Eq 'serves C[0-9]|-> *F[0-9]|security flag' <<< "$entry"; then
     say_fail "risky line $loc needs \"serves C<n>\", \"-> F<n>\", or \"security flag\""
   else
     ref="$(echo "$entry" | sed -nE 's/.*-> *(F[0-9]+).*/\1/p')"
-    if [ -n "$ref" ] && ! printf '%s\n' "$finds" | grep -Eq "^ *- *$(rx_escape "$ref") *\|"; then
+    if [ -n "$ref" ] && ! grep -Eq "^ *- *$(rx_escape "$ref") *\|" <<< "$finds"; then
       say_fail "risky line $loc points to $ref, but there is no finding $ref"
     else
       echo "  OK  $loc"
@@ -201,7 +201,7 @@ done)"
 while IFS= read -r loc; do
   [ -n "$loc" ] || continue
   f="${loc%:*}"; n="${loc##*:}"
-  if printf '%s\n' "$flags_sec" | grep -Eq -- "$(rx_escape "$f")(:| line |, line | lines? )$(rx_escape "$n")([^0-9]|$)"; then
+  if grep -Eq -- "$(rx_escape "$f")(:| line |, line | lines? )$(rx_escape "$n")([^0-9]|$)" <<< "$flags_sec"; then
     echo "  OK  $loc"
   else
     say_fail "$loc has a secret-like value in the diff but isn't under \"Security flags:\" (write \"$f line $n\")"
@@ -214,7 +214,7 @@ if git rev-parse --verify -q "$BASE" >/dev/null; then
   changes="$(section 'Changes:')"
   missing=0
   for f in $(git diff --name-only "$BASE...HEAD"); do
-    if ! printf '%s\n' "$changes" | grep -qF -- "$f"; then
+    if ! grep -qF -- "$f" <<< "$changes"; then
       say_fail "$f changed on this branch but isn't under \"Changes:\""
       missing=1
     fi

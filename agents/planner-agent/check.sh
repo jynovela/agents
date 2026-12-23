@@ -94,12 +94,12 @@ for n in $drafts; do
 
   if [ "$type" = "Story" ]; then
     story="$(grep -E '^Story: ' "$f" | head -1)"
-    if ! echo "$story" | grep -Eiq '^Story: As an? .+, I want .+, so that .+'; then
+    if ! grep -Eiq '^Story: As an? .+, I want .+, so that .+' <<< "$story"; then
       err "needs a line \"Story: As a <user>, I want <goal>, so that <reason>.\""
     else
-      echo "$story" | grep -q '`' && err "the Story line must not have code or backticks"
+      grep -q '`' <<< "$story" && err "the Story line must not have code or backticks"
       want="$(echo "$story" | sed -E 's/.*[Ii] want (.*), so that.*/\1/')"
-      echo " $want " | grep -Eiq ' and ' && err "the \"I want\" part has \"and\"; one goal per story, so split it"
+      grep -Eiq ' and ' <<< " $want " && err "the \"I want\" part has \"and\"; one goal per story, so split it"
     fi
   fi
 
@@ -126,15 +126,15 @@ for n in $drafts; do
         spans="$(echo "$c" | grep -o '`[^`][^`]*`' | wc -l | tr -d ' ')"
         [ "$spans" -ge 2 ] || err "$id needs the action and the exact result in backticks (at least two), like a command and what it prints, a query and its value, or exit code \`1\`"
         plain="$(echo "$c" | sed 's/`[^`]*`//g')"
-        echo "$c" | grep -Eiwq 'mock|mocked|mocks|fake|stub|stubbed' && err "$id uses a mock, fake, or stub; criteria run against the real app with real data"
-        if echo "$plain" | grep -Eiq 'test (command|suite|runner)|the tests|all tests|every test' \
-           && ! echo "$plain" | grep -Eiq 'this ticket|its own'; then
+        grep -Eiwq 'mock|mocked|mocks|fake|stub|stubbed' <<< "$c" && err "$id uses a mock, fake, or stub; criteria run against the real app with real data"
+        if grep -Eiq 'test (command|suite|runner)|the tests|all tests|every test' <<< "$plain" \
+           && ! grep -Eiq 'this ticket|its own' <<< "$plain"; then
           err "$id is about the test command or the whole suite; scope it to this ticket: \"the tests for this ticket pass with \`<command> <this ticket's test file>\`\""
         fi
         word="$(echo "$plain" | grep -Eiwo "$VAGUE" | head -1 || true)"
         [ -n "$word" ] && err "$id uses the vague word \"$word\"; say exactly what is observed"
-        if echo "$c" | grep -qi '(assumption)'; then
-          dsection "$f" "Assumptions" | nonblank | grep -qv '^- None' || err "$id is marked (assumption) but \"## Assumptions\" is None"
+        if grep -qi '(assumption)' <<< "$c"; then
+          [ -n "$(dsection "$f" "Assumptions" | nonblank | grep -v '^- None')" ] || err "$id is marked (assumption) but \"## Assumptions\" is None"
         fi
       done <<< "$crit"
     fi
@@ -200,7 +200,7 @@ if [ -n "$report" ]; then
     target="$(grep -E '^Planner writes tickets to:' AGENTS.md 2>/dev/null | head -1 || true)"
     if [ -z "$target" ]; then
       say_fail "AGENTS.md has no \"Planner writes tickets to:\" line"
-    elif echo "$target" | grep -q 'Linear team'; then
+    elif grep -q 'Linear team' <<< "$target"; then
       [ "$mode" = "Linear" ] || say_fail "AGENTS.md names a Linear team, so \"Mode:\" must be Linear, found \"$mode\""
     else
       [ "$mode" = "Local" ] || say_fail "AGENTS.md says local drafts, so \"Mode:\" must be Local, found \"$mode\""
@@ -208,7 +208,7 @@ if [ -n "$report" ]; then
 
     plan="$(rsection 'Plan')"
     for n in $drafts; do
-      echo "$plan" | grep -Fqw -- "DRAFT-$n" || say_fail "DRAFT-$n is not listed under \"Plan:\""
+      grep -Fqw -- "DRAFT-$n" <<< "$plan" || say_fail "DRAFT-$n is not listed under \"Plan:\""
     done
     for d in $(echo "$plan" | grep -Eo 'DRAFT-[0-9]+' | sort -u); do
       [ -f "$DRAFTS_DIR/$d.md" ] || say_fail "\"Plan:\" lists $d, but $DRAFTS_DIR/$d.md doesn't exist"
@@ -218,7 +218,7 @@ if [ -n "$report" ]; then
     [ -n "$goals" ] || say_fail "\"Goals:\" has no goals; list them as \"- G1: ...\""
     covered="$(rsection 'Plan'; rsection 'Open questions'; rsection 'Needs approval')"
     for g in $goals; do
-      echo "$covered" | grep -Fqw -- "$g" || say_fail "goal $g isn't covered by a ticket in \"Plan:\", or listed under \"Open questions:\" or \"Needs approval:\""
+      grep -Fqw -- "$g" <<< "$covered" || say_fail "goal $g isn't covered by a ticket in \"Plan:\", or listed under \"Open questions:\" or \"Needs approval:\""
     done
 
     echo "== Vague goals"
@@ -229,14 +229,14 @@ if [ -n "$report" ]; then
       word="$(echo "$gl" | sed -E 's/^- G[0-9]+:?//' | grep -Eiwo "$VAGUE_GOAL" | head -1 || true)"
       [ -n "$word" ] || continue
       vg=1
-      if rsection 'Open questions' | grep -Fqw -- "$g"; then
+      if grep -Fqw -- "$g" <<< "$(rsection 'Open questions')"; then
         echo "  OK  $g (\"$word\") is under \"Open questions:\""
         continue
       fi
       ok=0
       for d in $(rsection 'Plan' | grep -Fw -- "$g" | grep -Eo '^- DRAFT-[0-9]+' | sed 's/^- //'); do
         [ -f "$DRAFTS_DIR/$d.md" ] || continue
-        if criteria_of "$DRAFTS_DIR/$d.md" | grep -i '(assumption)' | grep -q '[0-9]'; then ok=1; fi
+        if grep -q '[0-9]' <<< "$(criteria_of "$DRAFTS_DIR/$d.md" | grep -i '(assumption)')"; then ok=1; fi
       done
       if [ "$ok" -eq 1 ]; then
         echo "  OK  $g (\"$word\") has a number marked (assumption) in its ticket"
@@ -253,19 +253,19 @@ if [ -n "$report" ]; then
     for p in $(cat "$DRAFTS_DIR"/DRAFT-*.md 2>/dev/null | grep -Eo 'dev/[A-Za-z0-9_.-]+' | sort -u); do
       [ -e "$p" ] && continue
       newdev=1
-      rsection 'Needs approval' | grep -qF "$p" && echo "  OK  $p is under \"Needs approval:\"" && continue
+      grep -qF "$p" <<< "$(rsection 'Needs approval')" && echo "  OK  $p is under \"Needs approval:\"" && continue
       say_fail "drafts use $p, which doesn't exist; list it under \"Needs approval:\" as a new dev environment command"
     done
     [ "$newdev" -eq 0 ] && echo "None."
 
     echo "== Verify line"
-    rsection 'Verify' | grep -Eiq 'planner-agent\.sh passed|Planner-Agent checks: passed' \
+    grep -Eiq 'planner-agent\.sh passed|Planner-Agent checks: passed' <<< "$(rsection 'Verify')" \
       || say_fail "\"Verify:\" must quote this script's result, like \"planner-agent.sh passed\", after you ran it"
 
     questions="$(rsection 'Open questions')"
     for n in $drafts; do
-      if dsection "$DRAFTS_DIR/DRAFT-$n.md" "Open questions" | nonblank | grep -qv '^- None'; then
-        echo "$questions" | grep -Fqw -- "DRAFT-$n" || say_fail "DRAFT-$n has open questions that aren't under \"Open questions:\" in the report"
+      if [ -n "$(dsection "$DRAFTS_DIR/DRAFT-$n.md" "Open questions" | nonblank | grep -v '^- None')" ]; then
+        grep -Fqw -- "DRAFT-$n" <<< "$questions" || say_fail "DRAFT-$n has open questions that aren't under \"Open questions:\" in the report"
       fi
     done
 
@@ -276,14 +276,14 @@ if [ -n "$report" ]; then
         say_fail "the \"created\" check is for Linear mode only"
       else
         for n in $drafts; do
-          echo "$created" | grep -Eq "DRAFT-$(rx_escape "$n") -> (exists: )?[A-Z][A-Z0-9]*-[0-9]+" \
+          grep -Eq "DRAFT-$(rx_escape "$n") -> (exists: )?[A-Z][A-Z0-9]*-[0-9]+" <<< "$created" \
             || say_fail "\"Created:\" needs \"- DRAFT-$n -> <ID> <url>\" or \"- DRAFT-$n -> exists: <ID> (not created)\""
         done
       fi
     elif [ "$mode" = "Linear" ]; then
-      echo "$created" | grep -q 'Pending' || say_fail "Linear mode: \"Created:\" must say Pending until the drafts pass this check"
+      grep -q 'Pending' <<< "$created" || say_fail "Linear mode: \"Created:\" must say Pending until the drafts pass this check"
     else
-      echo "$created" | grep -Eq 'Pending|Local mode' || say_fail "Local mode: \"Created:\" must say \"Local mode, drafts only\""
+      grep -Eq 'Pending|Local mode' <<< "$created" || say_fail "Local mode: \"Created:\" must say \"Local mode, drafts only\""
     fi
     echo "Checked."
   fi

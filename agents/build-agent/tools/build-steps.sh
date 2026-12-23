@@ -101,7 +101,7 @@ while IFS='|' read -r name cmd; do
   while [ -n "$rest" ]; do
     part="${rest%% && *}"
     if [ "$part" = "$rest" ]; then rest=""; else rest="${rest#* && }"; fi
-    if ! echo "$ci_runs" | grep -qF -- "$part"; then
+    if ! grep -qF -- "$part" <<< "$ci_runs"; then
       echo "CI_MISSING $name: $part"
       missing=1
     fi

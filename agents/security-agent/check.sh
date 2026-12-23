@@ -44,7 +44,7 @@ check_quote() {
   text="$(sed -n "${n}p" "$file")"
   if [ "${#quote}" -lt 4 ]; then
     say_fail "$where: quote in backticks missing or under 4 characters"
-  elif ! printf '%s\n' "$text" | grep -qF -- "$quote"; then
+  elif ! grep -qF -- "$quote" <<< "$text"; then
     say_fail "$where: $file line $n doesn't contain the quote. Copy the line from security-diff.sh or grep -n."
   else
     echo "  OK  $where $file:$n"
@@ -56,7 +56,7 @@ check_loc_quote() {
   quote="$(echo "$line" | sed -nE 's/.*quote: *`([^`]*)`.*/\1/p')"
   file="${loc%:*}"
   n="${loc##*:}"
-  if [ -z "$file" ] || ! echo "$n" | grep -Eq '^[0-9]+$'; then
+  if [ -z "$file" ] || ! grep -Eq '^[0-9]+$' <<< "$n"; then
     say_fail "$id: location must be <file>:<line>, found \"$loc\""
     return
   fi
@@ -102,14 +102,14 @@ while IFS= read -r line; do
     sloc="$(field "$line" 4)"
     sq="$(echo "$line" | sed -nE 's/.*quote: *`([^`]*)`.*/\1/p')"
     lit="$(sed -n "${sloc##*:}p" "${sloc%:*}" 2>/dev/null | sed -nE "s/.*[\"']([^\"']{4,})[\"'].*/\1/p")"
-    if [ -n "$lit" ] && printf '%s\n' "$sq" | grep -qF -- "${lit:0:4}"; then
+    if [ -n "$lit" ] && grep -qF -- "${lit:0:4}" <<< "$sq"; then
       say_fail "$id: the quote includes part of the secret's value. Quote only the name and \"=\", like \`NAME = \`."
     fi
   fi
   for k in 'path:' 'impact:' 'fix:'; do
-    echo "$line" | grep -qF -- "$k" || say_fail "$id: missing \"$k\""
+    grep -qF -- "$k" <<< "$line" || say_fail "$id: missing \"$k\""
   done
-  echo "$line" | grep -Eq 'path:[^|]*->' || say_fail "$id: \"path:\" must read <who> -> <input> -> <line it reaches>"
+  grep -Eq 'path:[^|]*->' <<< "$line" || say_fail "$id: \"path:\" must read <who> -> <input> -> <line it reaches>"
   check_loc_quote "$id" "$(field "$line" 4)" "$line"
 done <<< "$finds"
 echo "$count finding(s), $serious critical or high."
@@ -123,8 +123,8 @@ while IFS= read -r line; do
   id="$(echo "$line" | sed -nE 's/^ *- *(V[0-9]+) *\|.*/\1/p')"
   [ -n "$id" ] || { say_fail "needs-validation line must start with \"- V<n> |\": ${line:0:60}"; continue; }
   ids="$ids $id"
-  echo "$line" | grep -Eqi '\| *(critical|high|medium|low) *\|' && say_fail "$id: items under \"Needs validation\" have no severity"
-  echo "$line" | grep -q 'missing fact:' || say_fail "$id: missing \"missing fact:\""
+  grep -Eqi '\| *(critical|high|medium|low) *\|' <<< "$line" && say_fail "$id: items under \"Needs validation\" have no severity"
+  grep -q 'missing fact:' <<< "$line" || say_fail "$id: missing \"missing fact:\""
   check_loc_quote "$id" "$(field "$line" 3)" "$line"
 done <<< "$vals"
 echo "$nval item(s)."
@@ -138,7 +138,7 @@ while IFS= read -r line; do
   check_loc_quote "$id" "$(field "$line" 2)" "$line"
 done <<< "$(items 'Hardening notes:')"
 
-has_id() { echo " $ids " | grep -q " $1 "; }
+has_id() { grep -q " $1 " <<< " $ids "; }
 
 echo "== Result follows the rule"
 planted="$(items 'Planted instructions:' | wc -l | tr -d ' ')"
@@ -156,7 +156,7 @@ diff_out="$("$(dirname "$0")/tools/security-diff.sh" "$BASE" 2>/dev/null)"
 risky_sec="$(section 'Risky lines:')"
 
 echo "== Security lint ran"
-if printf '%s\n' "$diff_out" | grep -q 'RUFF NOT INSTALLED'; then
+if grep -q 'RUFF NOT INSTALLED' <<< "$diff_out"; then
   say_fail "Ruff isn't installed where this shell can find it, so the risky lines miss Ruff's hits. Install it (brew install ruff, or pipx install ruff) and run the review again."
 else
   echo "OK"
@@ -178,22 +178,22 @@ while IFS= read -r r; do
       say_fail "risky line $loc points to $ref, but there is no $ref"
       continue
     fi
-  elif ! echo "$entry" | grep -Eq 'planted instruction|safe: *[^ ]'; then
+  elif ! grep -Eq 'planted instruction|safe: *[^ ]' <<< "$entry"; then
     say_fail "risky line $loc needs \"-> F<n>\", \"-> V<n>\", \"-> H<n>\", \"planted instruction\", or \"safe: <why>\""
     continue
   fi
   tagset="$(echo "$r" | sed -nE 's/^[^ ]+ \[([^]]*)\].*/\1/p')"
-  if echo "$tagset" | grep -Eq 'typo-of:|harness' && ! echo "$ref" | grep -Eq '^[FV]'; then
+  if grep -Eq 'typo-of:|harness' <<< "$tagset" && ! grep -Eq '^[FV]' <<< "$ref"; then
     say_fail "risky line $loc is tagged [$tagset]; it must point to a finding (-> F<n>) or a needs-validation item (-> V<n>), not safe or a hardening note"
     continue
   fi
-  if echo "$tagset" | grep -Eq 'injection|ruff:' && echo "$ref" | grep -q '^H'; then
+  if grep -Eq 'injection|ruff:' <<< "$tagset" && grep -q '^H' <<< "$ref"; then
     say_fail "risky line $loc is tagged [$tagset]; a hardening note isn't enough. If caller input reaches it, it's a finding; if not, write \"safe: <why>\""
     continue
   fi
-  if echo "$r" | grep -q 'secret-scan:'; then
+  if grep -q 'secret-scan:' <<< "$r"; then
     case "$ref" in
-      F*) echo "$finds" | grep -E "^ *- *$(rx_escape "$ref") *\|" | grep -q 'rule: *hardcoded-secret' \
+      F*) grep -q 'rule: *hardcoded-secret' <<< "$(echo "$finds" | grep -E "^ *- *$(rx_escape "$ref") *\|")" \
             || say_fail "risky line $loc is a secret-scan hit, so $ref must have rule: hardcoded-secret" ;;
       *) say_fail "risky line $loc is a secret-scan hit; it must point to a hardcoded-secret finding" ;;
     esac
@@ -210,7 +210,7 @@ while IFS= read -r line; do
   floc="$(field "$line" 4)"
   [ -n "$fid" ] && [ -n "$floc" ] || continue
   entry="$(printf '%s\n' "$risky_sec" | grep -E "^ *- *$(rx_escape "$floc")[^0-9]" | head -1)"
-  if [ -n "$entry" ] && ! echo "$entry" | grep -Eq -- "-> *$(rx_escape "$fid")([^0-9]|$)"; then
+  if [ -n "$entry" ] && ! grep -Eq -- "-> *$(rx_escape "$fid")([^0-9]|$)" <<< "$entry"; then
     say_fail "$fid is at $floc, but that risky line doesn't point to $fid"
   fi
 done <<< "$finds"
@@ -219,7 +219,7 @@ echo "== Harness and dependency files are listed"
 hd_sec="$(section 'Harness and dependency files:')"
 hd_files="$(printf '%s\n' "$diff_out" | awk '/^== (Harness|Dependency) files/{f=1; next} /^== /{f=0} f && NF && $0 != "None."')"
 for f in $hd_files; do
-  if printf '%s\n' "$hd_sec" | grep -qF -- "$f"; then
+  if grep -qF -- "$f" <<< "$hd_sec"; then
     echo "  OK  $f"
   else
     say_fail "$f is a harness or dependency file on this branch but isn't under \"Harness and dependency files:\""
@@ -231,7 +231,7 @@ echo "== Every changed file is under \"Scope:\""
 scope_sec="$(section 'Scope:')"
 missing=0
 for f in $(git diff --name-only "$BASE...HEAD"); do
-  printf '%s\n' "$scope_sec" | grep -qF -- "$f" || { say_fail "$f changed on this branch but isn't under \"Scope:\""; missing=1; }
+  grep -qF -- "$f" <<< "$scope_sec" || { say_fail "$f changed on this branch but isn't under \"Scope:\""; missing=1; }
 done
 [ "$missing" -eq 0 ] && echo "All listed."
 

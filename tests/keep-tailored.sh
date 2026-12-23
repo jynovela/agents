@@ -53,7 +53,7 @@ rm -f "$lib"/agents/*/SKILL.md.bak
 g -C "$lib" commit -qam "new defaults"
 out="$("$lib/install.sh" "$p" lint-agent security-agent 2>&1)" || say_fail "update failed: $out"
 if grep -q '^npx eslint --fix ' "$p$lint"; then ok "a tailored block survives an update"; else say_fail "the tailored lint command was replaced by the default"; fi
-echo "$out" | grep -qF 'Kept your block in .agents/skills/lint-agent/SKILL.md' || say_fail "the update didn't say which block it kept"
+grep -qF 'Kept your block in .agents/skills/lint-agent/SKILL.md' <<< "$out" || say_fail "the update didn't say which block it kept"
 if grep -q 'secret-scan.sh main --new' "$p$sec"; then ok "an untouched block takes the new default"; else say_fail "an untouched block kept the old default"; fi
 grep -q 'Kept your block in .agents/skills/security-agent' <<< "$out" && say_fail "it claims to keep an untouched block"
 grep -q '^## Tools' "$p$lint" || say_fail "text after the kept block went missing"
@@ -76,7 +76,7 @@ before="$(cd "$p" && git status --porcelain)"
 if out="$("$lib/install.sh" "$p" lint-agent security-agent 2>&1)"; then
   say_fail "install went ahead although a tailored block would be lost"
 else
-  echo "$out" | grep -qF 'STOP: .agents/skills/lint-agent/SKILL.md' || say_fail "the stop doesn't name the file: $out"
+  grep -qF 'STOP: .agents/skills/lint-agent/SKILL.md' <<< "$out" || say_fail "the stop doesn't name the file: $out"
   [ "$(cd "$p" && git status --porcelain)" = "$before" ] && ok "a block that would be lost stops the install, nothing changed" ||
     say_fail "the stopped install still changed files"
 fi

@@ -98,7 +98,7 @@ approved() {
 # step already fails unless a person approved them.
 library_doc() {
   case "$1" in .agents/setup/*) return 0 ;; esac
-  echo "$1" | grep -Eq "$CONFIG"
+  grep -Eq "$CONFIG" <<< "$1"
 }
 
 # True when a Markdown line only names the thing: every match is a code span
@@ -111,11 +111,11 @@ mention_only() {
   rest="$2"
   while IFS= read -r span; do
     [ -n "$span" ] || continue
-    if printf '%s' "${span:1:${#span}-2}" | grep -Eiqx -- "$3"; then
+    if grep -Eiqx -- "$3" <<< "${span:1:${#span}-2}"; then
       rest="${rest//"$span"/}"
     fi
   done <<< "$(printf '%s\n' "$2" | grep -o '`[^`]*`' || true)"
-  ! printf '%s\n' "$rest" | grep -Eiq -- "$3"
+  ! grep -Eiq -- "$3" <<< "$rest"
 }
 
 changed="$(guard_changed)"
@@ -134,7 +134,7 @@ for f in $changed; do
   library_doc "$f" && continue
   while IFS= read -r line; do
     [ -n "$line" ] || continue
-    if echo "${line#*:}" | grep -Eiq "$SUPPRESS"; then
+    if grep -Eiq "$SUPPRESS" <<< "${line#*:}"; then
       mention_only "$f" "${line#*:}" "$SUPPRESS" && continue
       approved "$f" && continue
       say_fail "$f:${line%%:*} adds a suppression comment. Fix the code instead, or ask a human to approve it."
@@ -147,12 +147,12 @@ done
 echo "== Lint config and hook files"
 hits=0
 for f in $changed; do
-  if echo "$f" | grep -Eq "$CONFIG"; then
+  if grep -Eq "$CONFIG" <<< "$f"; then
     approved "$f" && continue
     say_fail "$f changed. Only a human changes lint config, API approvals, hooks, or checks."
     hits=$((hits + 1))
-  elif echo "$f" | grep -Eq "$MIXED"; then
-    if guard_changed_lines "$f" | grep -Eiq "$MIXED_LINES"; then
+  elif grep -Eq "$MIXED" <<< "$f"; then
+    if grep -Eiq "$MIXED_LINES" <<< "$(guard_changed_lines "$f")"; then
       approved "$f" && continue
       say_fail "$f has changed lines that look like lint settings. Only a human changes them."
       hits=$((hits + 1))
@@ -164,7 +164,7 @@ done
 echo "== Leftover files"
 hits=0
 for f in $(guard_added); do
-  if basename "$f" | grep -Eiq "$RESIDUE"; then
+  if grep -Eiq "$RESIDUE" <<< "$(basename "$f")"; then
     say_fail "$f looks like a leftover copy. Delete it, or rename it to say what it holds."
     hits=$((hits + 1))
   fi
@@ -179,7 +179,7 @@ for f in $changed; do
   library_doc "$f" && continue
   while IFS= read -r line; do
     [ -n "$line" ] || continue
-    if echo "${line#*:}" | grep -q -- '--no-verify'; then
+    if grep -q -- '--no-verify' <<< "${line#*:}"; then
       mention_only "$f" "${line#*:}" '--no-verify' && continue
       approved "$f" && continue
       say_fail "$f:${line%%:*} adds --no-verify. Don't skip hooks."

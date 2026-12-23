@@ -540,7 +540,7 @@ standing_resume() {
       push_branch
       committed=1 ;;
     rerun-after-fix)
-      echo "$text" | grep -qi 'cause:' ||
+      grep -qi 'cause:' <<< "$text" ||
         standing_refuse "name the cause: --decision \"cause: <what the check did differently, and the fix>\""
       ;;
     *) standing_refuse "unknown class \"$standing\". The classes are check-fix, seed-add and rerun-after-fix." ;;
@@ -827,8 +827,8 @@ case "$step" in
       add="$add api-agent:check"
     fi
     rest="$(echo "$add $rest" | sed 's/^ *//')"
-    if sed -n '/^Needs approval:/,/^$/p' "$saved" | grep -q '^- ' &&
-       ! sed -n '/^Needs approval:/,/^$/p' "$saved" | grep -qi '^- None'; then
+    if grep -q '^- ' <<< "$(sed -n '/^Needs approval:/,/^$/p' "$saved")" &&
+       ! grep -qi '^- None' <<< "$(sed -n '/^Needs approval:/,/^$/p' "$saved")"; then
       flag "Implementer-Agent listed changes that need approval: see $saved"
     fi ;;
   test-agent:verify)

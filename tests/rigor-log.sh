@@ -47,7 +47,7 @@ expect "add-round needs a report" 1 "rigor-report.md not found" add-round "$plan
 
 report "$fx/report-good.txt"
 expect "round 1 added" 0 "round 1 added" add-round "$plan"
-grep -c '^- F[0-9]* | round 1 ' "$tmp/e/findings.md" | grep -qx 8 && echo "ok: 8 findings logged" || say_fail "findings.md should hold 8 findings"
+grep -qx 8 <<< "$(grep -c '^- F[0-9]* | round 1 ' "$tmp/e/findings.md")" && echo "ok: 8 findings logged" || say_fail "findings.md should hold 8 findings"
 expect "open findings block the next round" 0 "CLOSE FINDINGS: F1" status "$plan"
 expect "can't add a round with open findings" 1 "close every open finding" add-round "$plan"
 

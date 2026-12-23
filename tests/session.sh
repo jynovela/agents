@@ -58,7 +58,7 @@ echo '{ "permissions": {} }' > "$other/.claude/settings.json"
 out="$("$root/install.sh" "$other" docs-agent 2>&1)"
 [ "$(cat "$other/.claude/settings.json")" = '{ "permissions": {} }' ] ||
   say_fail "install.sh rewrote an existing .claude/settings.json"
-echo "$out" | grep -q 'ADD BY HAND: .claude/settings.json' ||
+grep -q 'ADD BY HAND: .claude/settings.json' <<< "$out" ||
   say_fail "install.sh didn't say to add the SessionStart hook to an existing settings file"
 echo "ok: install.sh and .claude/settings.json"
 
@@ -70,14 +70,14 @@ G -C "$clone" config user.email t@example.invalid
 
 # 1. doctor.sh fails while hooks are off.
 out="$(cd "$clone" && PATH="$WITHLEAKS" .agents/shared/doctor.sh 2>&1)"
-if [ $? -eq 0 ] || ! echo "$out" | grep -q 'FAIL: git hooks are off'; then
+if [ $? -eq 0 ] || ! grep -q 'FAIL: git hooks are off' <<< "$out"; then
   say_fail "doctor.sh should fail in a fresh clone with hooks off. It printed:"
   echo "$out" | sed 's/^/    /'
 fi
 
 # 2. ticket.sh start refuses while hooks are off, and names the fix.
 out="$(cd "$clone" && PATH="$WITHLEAKS" .agents/flow/ticket.sh start T-1 2>&1)"
-if [ $? -eq 0 ] || ! echo "$out" | grep -q 'session-start\.sh'; then
+if [ $? -eq 0 ] || ! grep -q 'session-start\.sh' <<< "$out"; then
   say_fail "ticket.sh start should refuse with hooks off and name session-start.sh. It printed:"
   echo "$out" | sed 's/^/    /'
 fi
@@ -86,7 +86,7 @@ echo "ok: a fresh clone with hooks off is refused"
 
 # 3. session-start.sh fails with no gitleaks and the install off.
 out="$(cd "$clone" && PATH="$NOLEAKS" GITLEAKS_INSTALL=0 .agents/shared/session-start.sh 2>&1)"
-if [ $? -eq 0 ] || ! echo "$out" | grep -q 'FAIL: gitleaks'; then
+if [ $? -eq 0 ] || ! grep -q 'FAIL: gitleaks' <<< "$out"; then
   say_fail "session-start.sh should fail with no gitleaks and GITLEAKS_INSTALL=0. It printed:"
   echo "$out" | sed 's/^/    /'
 fi
@@ -99,9 +99,9 @@ out="$(cd "$clone" && PATH="$WITHLEAKS" .agents/shared/session-start.sh 2>&1)" |
 }
 [ "$(G -C "$clone" config --get core.hooksPath)" = ".githooks" ] || say_fail "session-start.sh didn't set core.hooksPath"
 out="$(cd "$clone" && PATH="$WITHLEAKS" .agents/shared/doctor.sh 2>&1)"
-echo "$out" | grep -q 'FAIL: git hooks' && say_fail "doctor.sh still fails on hooks after session-start.sh"
+grep -q 'FAIL: git hooks' <<< "$out" && say_fail "doctor.sh still fails on hooks after session-start.sh"
 out="$(cd "$clone" && PATH="$WITHLEAKS" .agents/flow/ticket.sh start T-1 2>&1)"
-echo "$out" | grep -q '^NEXT: test-agent' || {
+grep -q '^NEXT: test-agent' <<< "$out" || {
   say_fail "ticket.sh start should go ahead after session-start.sh. It printed:"
   echo "$out" | sed 's/^/    /'
 }
@@ -109,11 +109,11 @@ echo "ok: session-start.sh turns the hooks on"
 
 # 5. The CI template runs on push to main too.
 ci="$root/setup/ci.yml"
-sed -n '/^on:/,/^[a-z]/p' "$ci" | grep -q 'pull_request' || say_fail "setup/ci.yml doesn't run on pull_request"
-sed -n '/^on:/,/^[a-z]/p' "$ci" | grep -q 'push:' || say_fail "setup/ci.yml doesn't run on push"
-sed -n '/^on:/,/^[a-z]/p' "$ci" | grep -q 'branches: \[main\]' || say_fail "setup/ci.yml doesn't run on push to main"
+grep -q 'pull_request' <<< "$(sed -n '/^on:/,/^[a-z]/p' "$ci")" || say_fail "setup/ci.yml doesn't run on pull_request"
+grep -q 'push:' <<< "$(sed -n '/^on:/,/^[a-z]/p' "$ci")" || say_fail "setup/ci.yml doesn't run on push"
+grep -q 'branches: \[main\]' <<< "$(sed -n '/^on:/,/^[a-z]/p' "$ci")" || say_fail "setup/ci.yml doesn't run on push to main"
 grep -q 'github.event.before' "$ci" || say_fail "setup/ci.yml has no base for push events (github.event.before)"
-grep -E 'guard\.sh|secret-scan\.sh|spec-diff\.sh' "$ci" | grep -q 'base_ref' &&
+grep -q 'base_ref' <<< "$(grep -E 'guard\.sh|secret-scan\.sh|spec-diff\.sh' "$ci")" &&
   say_fail "a guard step in setup/ci.yml uses github.base_ref, which is empty on push"
 echo "ok: setup/ci.yml triggers"
 
@@ -122,7 +122,7 @@ logs="$tmp/logs-app"
 mkdir -p "$logs/dev"
 cp "$root/examples/sample-app/base/dev/logs.sh" "$logs/dev/logs.sh"
 out="$(bash "$logs/dev/logs.sh" 5 2>&1)" || say_fail "dev/logs.sh exits non-zero when there is no log"
-echo "$out" | grep -q 'no app log' || say_fail "dev/logs.sh doesn't say \"no app log\" when there is no log"
+grep -q 'no app log' <<< "$out" || say_fail "dev/logs.sh doesn't say \"no app log\" when there is no log"
 echo "ok: dev/logs.sh with no log"
 
 if [ "$fail" -ne 0 ]; then

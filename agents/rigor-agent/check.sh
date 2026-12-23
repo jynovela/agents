@@ -83,7 +83,7 @@ while IFS= read -r name; do
   at="$(grep -nxE "## +$(rx_escape "$name") *" "$plan" | head -1 | cut -d: -f1)"
   if [ -z "$line" ]; then
     say_fail "section \"$name\" isn't listed under \"Sections:\""
-  elif echo "$line" | grep -q 'missing'; then
+  elif grep -q 'missing' <<< "$line"; then
     [ -z "$at" ] && echo "  OK  $name: missing" || say_fail "\"$name\" is at line $at of the plan, but the report says missing"
   else
     n="$(echo "$line" | sed -nE 's/.*present at line ([0-9]+).*/\1/p')"
@@ -122,7 +122,7 @@ while IFS= read -r f; do
   fi
   [ "$sev" = "$want" ] || say_fail "$id: rule $rule is $want at $level stakes, the report says \"$sev\""
   for part in 'threatens:' 'problem:' 'fix:'; do
-    echo "$f" | grep -qE "\| *$(rx_escape "$part") *[^ |]" || say_fail "$id: missing \"$part\""
+    grep -qE "\| *$(rx_escape "$part") *[^ |]" <<< "$f" || say_fail "$id: missing \"$part\""
   done
   if [ "$file" != "$plan" ] && [ "$file" != "./$plan" ]; then
     say_fail "$id: points at \"$file\", not the plan $plan"
@@ -130,7 +130,7 @@ while IFS= read -r f; do
     say_fail "$id: write the location as $plan:<line>"
   elif [ "${#quote}" -lt 5 ]; then
     say_fail "$id: quote in backticks missing or under 5 characters"
-  elif ! sed -n "${n}p" "$plan" | grep -qF -- "$quote"; then
+  elif ! grep -qF -- "$quote" <<< "$(sed -n "${n}p" "$plan")"; then
     say_fail "$id: $plan line $n doesn't contain the quote. Get the line from grep -n."
   else
     echo "  OK  $id $sev $rule line $n"
@@ -148,7 +148,7 @@ has_finding() {
   local line
   line="$(printf '%s\n' "$finds" | grep -E "^ *- *$(rx_escape "$1") *\|" | head -1)"
   [ -n "$line" ] || return 1
-  [ -z "${2:-}" ] || echo "$line" | grep -qE "rule: *$(rx_escape "$2") *\|"
+  [ -z "${2:-}" ] || grep -qE "rule: *$(rx_escape "$2") *\|" <<< "$line"
 }
 
 echo "== Every rule was checked"
@@ -160,9 +160,9 @@ for rule in $RULES; do
     say_fail "rule $rule isn't under \"Rules checked:\""
   elif [ -n "$ref" ]; then
     has_finding "$ref" "$rule" && echo "  OK  $rule -> $ref" || say_fail "$rule points to $ref, but $ref isn't a finding with rule: $rule"
-  elif echo "$line" | grep -q 'no problem, because ..*'; then
+  elif grep -q 'no problem, because ..*' <<< "$line"; then
     echo "  OK  $rule: no problem"
-  elif echo "$line" | grep -q 'dropped, over 8 findings'; then
+  elif grep -q 'dropped, over 8 findings' <<< "$line"; then
     [ "$count" -ge "$MAX_FINDINGS" ] && echo "  OK  $rule: dropped" || say_fail "$rule says dropped, but there are only $count findings"
   else
     say_fail "write \"- $rule: finding R<n>\", \"- $rule: no problem, because <reason>\", or \"- $rule: dropped, over 8 findings\""
@@ -184,7 +184,7 @@ while IFS= read -r line; do
   cmd="${cmd%% -> *}"
   said="${entry#* -> }"
   # Only the plan-mode commands, with numbers as values. Nothing else runs.
-  if ! echo "$cmd" | grep -Eq '^(winrate-n|winrate-mde|mean-n)( +--[a-z-]+ +[0-9.]+)+ *$'; then
+  if ! grep -Eq '^(winrate-n|winrate-mde|mean-n)( +--[a-z-]+ +[0-9.]+)+ *$' <<< "$cmd"; then
     say_fail "stats command not allowed: ${cmd:0:60}. Use winrate-n, winrate-mde, or mean-n with number values."
     continue
   fi
@@ -197,7 +197,7 @@ while IFS= read -r line; do
     say_fail "\"$cmd\" prints \"$got\", the report says \"$said\""
   fi
 done <<< "$(items 'Stats:')"
-if [ "$stats_n" -eq 0 ] && printf '%s\n' "$checked" | grep -Eq '^ *- *underpowered: *no problem'; then
+if [ "$stats_n" -eq 0 ] && grep -Eq '^ *- *underpowered: *no problem' <<< "$checked"; then
   say_fail "underpowered says no problem, but no rigor-stats.py result backs it"
 fi
 
@@ -209,7 +209,7 @@ for l in $lims_plan; do
   ref="$(echo "$line" | sed -nE 's/.*reason fails *-> *(R[0-9]+).*/\1/p')"
   if [ -z "$line" ]; then
     say_fail "$l from the plan isn't under \"Limitations:\""
-  elif echo "$line" | grep -q 'reason holds'; then
+  elif grep -q 'reason holds' <<< "$line"; then
     echo "  OK  $l holds"
   elif [ -n "$ref" ]; then
     has_finding "$ref" && echo "  OK  $l -> $ref" || say_fail "$l points to $ref, but there is no finding $ref"

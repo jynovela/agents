@@ -30,7 +30,7 @@ WIRES="$DESIGN/wireframes"
 
 # Design-Agent may change only files under design/ (not system.md) and its report.
 check_scope "^$(rx_escape "$DESIGN")/|^$(rx_escape "$(basename "$report")")\$"
-if changed_files | grep -qx "$DESIGN/system.md"; then
+if grep -qx "$DESIGN/system.md" <<< "$(changed_files)"; then
   say_fail "$DESIGN/system.md changed. Design-Agent reads the design system; it never edits it."
 fi
 check_secrets
@@ -104,19 +104,19 @@ for spec in $specs; do
     val="$(printf '%s\n' "$line" | sed -E "s/^- $(rx_escape "$st"): *//")"
     if [ -z "$line" ] || [ -z "$val" ]; then
       say_fail "$spec: state \"- $st:\" is missing or empty"
-    elif printf '%s\n' "$val" | grep -qi '^not applicable'; then
+    elif grep -qi '^not applicable' <<< "$val"; then
       [ "${#val}" -ge 24 ] || say_fail "$spec: \"$st: Not applicable\" needs a reason"
     elif ! git ls-files --error-unmatch "$spec" >/dev/null 2>&1; then
       shown="$(printf '%s\n' "$val" | sed -nE 's/.*Shown by: *(.*)$/\1/p')"
       if [ -z "$shown" ]; then
         say_fail "$spec: state \"$st\" doesn't end with \"Shown by: <test account | simulate value | new: ...>\""
-      elif printf '%s\n' "$shown" | grep -q '^?simulate='; then
+      elif grep -q '^?simulate=' <<< "$shown"; then
         sim="$(grep -E '^- Simulate switch:' AGENTS.md 2>/dev/null | head -1)"
-        printf '%s\n' "$sim" | grep -qiE ':\s*None\s*$|^$' \
+        grep -qiE ':\s*None\s*$|^$' <<< "$sim" \
           && say_fail "$spec: state \"$st\" uses $shown, but AGENTS.md has no simulate switch; use \"new:\""
-      elif printf '%s\n' "$shown" | grep -q '^new:'; then
+      elif grep -q '^new:' <<< "$shown"; then
         acct="$(printf '%s\n' "$shown" | sed -E 's/^new: *//')"
-        section 'Test accounts needed:' | grep -qF -- "$acct" \
+        { [ -n "$acct" ] && grep -qF -- "$acct" <<< "$(section 'Test accounts needed:')"; } \
           || say_fail "$spec: new test account \"${acct:0:40}\" isn't under \"Test accounts needed:\""
       else
         acct_file="$(grep -E '^- Test accounts:' AGENTS.md 2>/dev/null | head -1 | sed -nE 's/.*`([^`]+)`.*/\1/p')"
@@ -142,7 +142,7 @@ for spec in $specs; do
       *) say_fail "$spec: action must end in \"-> S<n>\", \"-> back\", or \"-> system: ...\": ${a:0:60}" ;;
     esac
   done <<< "$actions"
-  printf '%s\n' "$written" | grep -qE -- "^ *- *$(rx_escape "$sid")( |:)" || say_fail "$sid changed but isn't under \"Screens written:\""
+  grep -qE -- "^ *- *$(rx_escape "$sid")( |:)" <<< "$written" || say_fail "$sid changed but isn't under \"Screens written:\""
   if git ls-files --error-unmatch "$spec" >/dev/null 2>&1; then
     removed="$(git diff HEAD -- "$spec" | grep -E '^-' | grep -vE '^--- (a/|/dev/null)' | grep -vE '^- *- *None *$' | grep -vE '^-Flows:' || true)"
     [ -z "$removed" ] || say_fail "$spec existed and lost or changed lines. Only add to an existing spec; list other changes under \"Ask first\"."
@@ -188,7 +188,7 @@ for w in $(changed_files | grep -E "^$(rx_escape "$WIRES")/.*\.html$" || true); 
   if [ -n "$wspec" ]; then
     wact="$(awk '/^## Actions/ {f=1; next} /^## / {f=0} f' "$wspec" | grep -E '^- ' || true)"
     for t in $(grep -oE 'href="S[0-9]+\.html"' "$w" | sed -E 's/href="(S[0-9]+)\.html"/\1/' | sort -u); do
-      printf '%s\n' "$wact" | grep -qE -- "-> $(rx_escape "$t")([^0-9]|$)" || say_fail "$w links to $t.html, but $wspec has no action -> $t. Add the action under \"## Actions\"."
+      grep -qE -- "-> $(rx_escape "$t")([^0-9]|$)" <<< "$wact" || say_fail "$w links to $t.html, but $wspec has no action -> $t. Add the action under \"## Actions\"."
     done
   fi
   for href in $(grep -oE 'href="[^"#]+' "$w" | sed 's/^href="//'); do
@@ -245,7 +245,7 @@ if [ -f "${map:-}" ]; then
   for sid in $(sed -nE 's/^- F[0-9]+: *(S[0-9]+).*/\1/p' "$map" | sort -u); do
     sp="$(spec_for "$sid")"
     [ -n "$sp" ] && git ls-files --error-unmatch "$sp" >/dev/null 2>&1 || continue
-    items 'Existing UI:' | grep -qF -- "$sp:" || say_fail "the flow reuses $sid, but \"Existing UI\" doesn't list $sp. Write \"- $sp:1: $sid <name>: reused for F<n>\"."
+    grep -qF -- "$sp:" <<< "$(items 'Existing UI:')" || say_fail "the flow reuses $sid, but \"Existing UI\" doesn't list $sp. Write \"- $sp:1: $sid <name>: reused for F<n>\"."
   done
 fi
 echo "Done."
@@ -253,7 +253,7 @@ echo "Done."
 echo "== Gaps stay undesigned"
 newspecs="$(git ls-files --others --exclude-standard "$SCREENS" | grep -E '\.md$' || true)"
 if grep -qE '^Exit: *missing' "$report" && [ -n "$newspecs" ]; then
-  cat $newspecs | grep -qE -- '-> system: *see Q[0-9]+' \
+  grep -qE -- '-> system: *see Q[0-9]+' <<< "$(cat $newspecs)" \
     || say_fail "Exit is missing, so the last step's action must be \"-> system: see Q<n>\", not a screen you chose"
 fi
 for sp in $newspecs; do
@@ -266,10 +266,10 @@ echo "Done."
 echo "== Needs your answer"
 while IFS= read -r line; do
   [ -n "$line" ] || continue
-  echo "$line" | grep -Eq '^ *- *Q[0-9]+ *\|.*\| *gap:.*\| *proposed:' \
+  grep -Eq '^ *- *Q[0-9]+ *\|.*\| *gap:.*\| *proposed:' <<< "$line" \
     || say_fail "needs-your-answer line must be \"- Q<n> | <where> | gap: ... | proposed: ...\": ${line:0:60}"
 done <<< "$(items 'Needs your answer:')"
-if grep -qE '^Exit: *missing' "$report" && ! items 'Needs your answer:' | grep -qi 'exit'; then
+if grep -qE '^Exit: *missing' "$report" && ! grep -qi 'exit' <<< "$(items 'Needs your answer:')"; then
   say_fail "Exit is missing, but no \"Needs your answer\" line asks about the exit"
 fi
 acct_file="$(grep -E '^- Test accounts:' AGENTS.md 2>/dev/null | head -1 | sed -nE 's/.*`([^`]+)`.*/\1/p')"

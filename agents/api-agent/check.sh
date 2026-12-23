@@ -60,7 +60,7 @@ done
 echo "== Mode"
 mode="$(grep -E '^- API spec is:' AGENTS.md 2>/dev/null | head -1 | sed -E 's/^- API spec is: *//')"
 echo "AGENTS.md says: ${mode:-not set}"
-if [ "$RUN_MODE" = check ] && echo "$mode" | grep -qi 'contract'; then
+if [ "$RUN_MODE" = check ] && grep -qi 'contract' <<< "$mode"; then
   [ -n "$spec_changed" ] && say_fail "API spec is \"the contract\", but the spec changed:$spec_changed. Undo it with git restore and list each difference as rule: contract."
 fi
 
@@ -80,26 +80,26 @@ while IFS= read -r line; do
   id="$(echo "$line" | sed -nE 's/^ *- *(A[0-9]+) *\|.*/\1/p')"
   [ -n "$id" ] || { say_fail "needs-approval line must start with \"- A<n> |\": ${line:0:60}"; continue; }
   aids="$aids $id"
-  echo "$line" | grep -Eq '\| *rule: *(breaking|contract) *\|' || say_fail "$id: second field must be \"rule: breaking\" or \"rule: contract\""
+  grep -Eq '\| *rule: *(breaking|contract) *\|' <<< "$line" || say_fail "$id: second field must be \"rule: breaking\" or \"rule: contract\""
   for k in 'change:' 'breaking because:' 'proposed spec edit:' 'approve with:'; do
-    echo "$line" | grep -qF -- "$k" || say_fail "$id: missing \"$k\""
+    grep -qF -- "$k" <<< "$line" || say_fail "$id: missing \"$k\""
   done
   appr="$(echo "$line" | sed -nE 's/.*approve with: *`([^`]*)`.*/\1/p')"
   if [ -n "$appr" ] && [ "$appr" != "n/a" ]; then
-    echo "$appr" | grep -Eq '^- [A-Z*]+ [^ ]+ [a-z0-9-]+' \
+    grep -Eq '^- [A-Z*]+ [^ ]+ [a-z0-9-]+' <<< "$appr" \
       || say_fail "$id: \"approve with\" must be \`- <METHOD> <path> <change-id>\` or \`n/a\`"
   fi
   echo "  OK  $id"
 done <<< "$(items 'Needs approval:')"
 
-has_aid() { echo " $aids " | grep -q " $1 "; }
+has_aid() { grep -q " $1 " <<< " $aids "; }
 
 if [ "$RUN_MODE" = check ]; then
 echo "== Interface lines are accounted for"
 iface_sec="$(section 'Interface lines:')"
 api_diff_out="$("$(dirname "$0")/tools/api-diff.sh" "$BASE" 2>&1)"
 api_diff_rc=$?
-if [ "$api_diff_rc" -ne 0 ] || ! printf '%s\n' "$api_diff_out" | grep -q '^== Interface lines'; then
+if [ "$api_diff_rc" -ne 0 ] || ! grep -q '^== Interface lines' <<< "$api_diff_out"; then
   printf '%s\n' "$api_diff_out" | tail -3 | sed 's/^/  /'
   say_fail "api-diff.sh failed, so interface lines can't be checked. Report the error; don't trace the diff by hand."
 fi

@@ -130,21 +130,21 @@ echo "== Risky lines"
 out="$(echo "$lines" | while IFS= read -r l; do
   [ -n "$l" ] || continue
   # Skip lines with nothing to check, like a lone "}" in a JSON file.
-  echo "${l#*: }" | grep -q '[A-Za-z0-9]' || continue
+  grep -q '[A-Za-z0-9]' <<< "${l#*: }" || continue
   loc="$(echo "$l" | cut -d: -f1,2)"
   text="${l#*: }"
   file="${loc%:*}"
   tags=""
-  if echo "$text" | grep -Eq '^[[:space:]]*(#|//|<!--|\*)'; then
+  if grep -Eq '^[[:space:]]*(#|//|<!--|\*)' <<< "$text"; then
     # A comment: only check it for text aimed at agents.
-    echo "$text" | grep -Eq "$AGENT_TEXT" && tags="$tags,agent-text"
+    grep -Eq "$AGENT_TEXT" <<< "$text" && tags="$tags,agent-text"
   else
-    echo "$text" | grep -Eq "$INJECTION" && tags="$tags,injection"
-    echo "$text" | grep -Eq "$AUTH" && tags="$tags,auth"
-    echo "$text" | grep -Eq "$SECRET" && tags="$tags,secret"
-    echo "$text" | grep -Eq "$AGENT_TEXT" && tags="$tags,agent-text"
-    echo "$file" | grep -Eq "$HARNESS" && tags="$tags,harness"
-    if echo "$file" | grep -Eq "$DEPS"; then
+    grep -Eq "$INJECTION" <<< "$text" && tags="$tags,injection"
+    grep -Eq "$AUTH" <<< "$text" && tags="$tags,auth"
+    grep -Eq "$SECRET" <<< "$text" && tags="$tags,secret"
+    grep -Eq "$AGENT_TEXT" <<< "$text" && tags="$tags,agent-text"
+    grep -Eq "$HARNESS" <<< "$file" && tags="$tags,harness"
+    if grep -Eq "$DEPS" <<< "$file"; then
       tags="$tags,dependency"
       pkg="$(echo "$text" | sed -nE 's/^[[:space:]"]*([A-Za-z0-9_.-]+).*/\1/p')"
       t="$( [ -n "$pkg" ] && typo_of "$pkg" )"

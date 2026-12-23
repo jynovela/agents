@@ -74,8 +74,8 @@ for f in $new; do
       say_fail "$f: decision must start with \"- D<n> after F<n>:\": ${d:0:50}"
       continue
     fi
-    printf '%s\n' "$steps" | grep -qx "$after" || say_fail "$f: decision comes after $after, which isn't a step"
-    printf '%s\n' "$d" | grep -qE '^- D[0-9]+ after F[0-9]+: *if .*; *otherwise' \
+    grep -qx "$after" <<< "$steps" || say_fail "$f: decision comes after $after, which isn't a step"
+    grep -qE '^- D[0-9]+ after F[0-9]+: *if .*; *otherwise' <<< "$d" \
       || say_fail "$f: decision needs both branches, \"if ...; otherwise, ...\": ${d:0:50}"
   done <<< "$dec"
 
@@ -85,7 +85,7 @@ for f in $new; do
     line="$(printf '%s\n' "$src" | grep -E "^- $s:" | head -1 | sed -E "s/^- $s: *//")"
     if [ -z "$line" ]; then
       say_fail "$f: no source for $s under \"## Sources\""
-    elif ! printf '%s\n' "$line" | grep -q '(assumption)'; then
+    elif ! grep -q '(assumption)' <<< "$line"; then
       path="$(printf '%s\n' "$line" | sed -nE 's/^`?([^`: ]+):[0-9]+.*/\1/p')"
       if [ -z "$path" ]; then
         say_fail "$f: source for $s must be \"<file>:<line>\" or \"(assumption)\""
@@ -95,14 +95,14 @@ for f in $new; do
     fi
   done
 
-  printf '%s\n' "$written" | grep -qF "$f" || say_fail "$f isn't listed under \"Flows written:\""
+  grep -qF "$f" <<< "$written" || say_fail "$f isn't listed under \"Flows written:\""
   echo "  OK  $f ($n steps)"
 done
 
 echo "== Every existing flow is compared"
 existing_sec="$(section 'Existing flows:')"
 for f in $(git ls-files -- "$FLOWS" | grep -E '\.md$' || true); do
-  printf '%s\n' "$existing_sec" | grep -qF -- "$f:" \
+  grep -qF -- "$f:" <<< "$existing_sec" \
     || say_fail "$f isn't under \"Existing flows:\". Write \"- $f: same goal as <input>:<line>\" or \"- $f: not in the inputs\"."
 done
 echo "Done."
@@ -111,10 +111,10 @@ echo "== Lists and inputs have a decision"
 for f in $new; do
   st="$(awk '/^## Steps/ {f=1; next} /^## / {f=0} f' "$f")"
   dc="$(awk '/^## Decisions/ {f=1; next} /^## / {f=0} f' "$f" | grep -E '^- D[0-9]+' || true)"
-  if printf '%s\n' "$st" | grep -qiE '\blists?\b' && ! printf '%s\n' "$dc" | grep -qiE 'empty|no [a-z]+s? |none|nothing'; then
+  if grep -qiE '\blists?\b' <<< "$st" && ! grep -qiE 'empty|no [a-z]+s? |none|nothing' <<< "$dc"; then
     say_fail "$f shows a list, but no decision covers an empty list"
   fi
-  if printf '%s\n' "$st" | grep -qiE '\b(enter|type|scan|fill)' && [ -z "$dc" ]; then
+  if grep -qiE '\b(enter|type|scan|fill)' <<< "$st" && [ -z "$dc" ]; then
     say_fail "$f has the actor enter or scan something, but no decision covers bad input"
   fi
 done
@@ -122,7 +122,7 @@ echo "Done."
 
 echo "== Assumptions are reported"
 for f in $new; do
-  if grep -q '(assumption)' "$f" && ! section 'Assumptions:' | grep -qF "$f"; then
+  if grep -q '(assumption)' "$f" && ! grep -qF "$f" <<< "$(section 'Assumptions:')"; then
     say_fail "$f marks assumptions, but \"Assumptions:\" doesn't list them"
   fi
 done

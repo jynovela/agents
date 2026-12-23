@@ -58,7 +58,7 @@ for f in $files; do
     [ -n "$line" ] || continue
     num="${line%%:*}"
     for ref in $(echo "${line#*:}" | grep -oE '`[^` ]+`' | tr -d '`'); do
-      echo "$ref" | grep -Eq "$REF_DIRS" || continue
+      grep -Eq "$REF_DIRS" <<< "$ref" || continue
       case "$ref" in *'<'*|*'*'*|*'$'*|*'{'*|*/) continue ;; esac
       if [ ! -e "$ref" ]; then
         say_fail "$f:$num refers to $ref, which doesn't exist."
@@ -86,7 +86,7 @@ for f in $files; do
   case "$f" in .claude/agents/*|.agents/skills/*|agents/*|skills/*) ;; *) continue ;; esac
   head -1 "$f" | grep -qx -- '---' || { say_fail "$f has no frontmatter."; hits=$((hits + 1)); continue; }
   for key in name description; do
-    if ! sed -n '2,/^---$/p' "$f" | grep -Eq "^$(rx_escape "$key"): ."; then
+    if ! grep -Eq "^$(rx_escape "$key"): ." <<< "$(sed -n '2,/^---$/p' "$f")"; then
       say_fail "$f frontmatter has no \"$key:\"."
       hits=$((hits + 1))
     fi

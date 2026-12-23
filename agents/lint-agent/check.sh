@@ -101,7 +101,7 @@ if [ -n "$scope" ]; then
     while IFS= read -r l; do
       loc="$(echo "$l" | cut -d: -f1,2)"
       code="$(echo "$l" | sed -E 's/^[^ ]+ ([A-Z]+[0-9]+).*/\1/')"
-      if echo "$approval" | grep -F -- "$loc" | grep -Fqw -- "$code"; then
+      if grep -Fqw -- "$code" <<< "$(echo "$approval" | grep -F -- "$loc")"; then
         echo "Listed: $loc $code"
       else
         say_fail "$loc $code is still a lint error but isn't under \"Needs approval\" as \"- $loc $code | ...\""
@@ -118,7 +118,7 @@ while IFS= read -r l; do
   if [ -z "$code" ]; then
     say_fail "\"Fixed by hand\" line has no rule code: $l"
     hits=$((hits + 1))
-  elif ! echo "$code" | grep -Eqx "$HAND_SAFE"; then
+  elif ! grep -Eqx "$HAND_SAFE" <<< "$code"; then
     say_fail "$code isn't a hand-safe rule. Undo that fix and list it under \"Needs approval\": $l"
     hits=$((hits + 1))
   fi
@@ -137,7 +137,7 @@ if [ "$mode" = base ]; then
   else
     while IFS= read -r f; do
       [ "$f" = "$report" ] && continue
-      if echo "$shortcuts" | grep -qF -- "$f"; then
+      if grep -qF -- "$f" <<< "$shortcuts"; then
         echo "Listed: $f"
       else
         say_fail "lint-guard $1 flags $f, but it isn't under \"Shortcuts on the branch\""

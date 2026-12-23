@@ -179,31 +179,31 @@ show() { echo "$out" | sed 's/^/  | /'; }
 # 1. A good setup passes.
 write_env_file
 run_check good --
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q '^check-env: PASS$' \
+if [ "$rc" -eq 0 ] && grep -q '^check-env: PASS$' <<< "$out" \
    && [ "$(echo "$out" | grep -c '^OK ')" -eq 8 ]; then
   ok "a good setup passes, with all 8 probes OK"
 else
   say_fail "a good setup should pass with 8 probes OK (exit $rc):"; show
 fi
-echo "$out" | grep -q '^SET  *STRIPE_SECRET_KEY$' \
+grep -q '^SET  *STRIPE_SECRET_KEY$' <<< "$out" \
   && ok "variables that are set are listed by name" \
   || say_fail "check-env should list STRIPE_SECRET_KEY as SET."
 
 # 2. A rejected key fails.
 run_check rejected STRIPE_SECRET_KEY=fakeBadKey9 -- stripe
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q '^REJECTED  *stripe:'; then
+if [ "$rc" -ne 0 ] && grep -q '^REJECTED  *stripe:' <<< "$out"; then
   ok "a rejected Stripe key fails"
 else
   say_fail "a rejected Stripe key should fail with REJECTED (exit $rc):"; show
 fi
 run_check rejected-resend RESEND_API_KEY=fakeBadKey9 -- resend
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q '^REJECTED  *resend:'; then
+if [ "$rc" -ne 0 ] && grep -q '^REJECTED  *resend:' <<< "$out"; then
   ok "a rejected Resend key fails, while a sending-only key passed in case 1"
 else
   say_fail "an invalid Resend key should fail with REJECTED (exit $rc):"; show
 fi
 run_check rejected-bw BWS_ACCESS_TOKEN="0.fake-id.fakeBadKey9:$BW_KEY" -- bitwarden
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q '^REJECTED  *bitwarden:'; then
+if [ "$rc" -ne 0 ] && grep -q '^REJECTED  *bitwarden:' <<< "$out"; then
   ok "a rejected secrets-manager token fails"
 else
   say_fail "a rejected Bitwarden token should fail with REJECTED (exit $rc):"; show
@@ -212,7 +212,7 @@ fi
 # 3. A missing variable fails.
 grep -v '^RESEND_API_KEY=' "$project/.env.local" > "$tmp/env" && mv "$tmp/env" "$project/.env.local"
 run_check missing --
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q '^MISSING  *RESEND_API_KEY (resend)$'; then
+if [ "$rc" -ne 0 ] && grep -q '^MISSING  *RESEND_API_KEY (resend)$' <<< "$out"; then
   ok "a missing variable fails"
 else
   say_fail "a missing RESEND_API_KEY should fail with MISSING (exit $rc):"; show
@@ -221,7 +221,7 @@ write_env_file
 
 # 4. Zero secrets fails.
 run_check zero BWS_ORGANIZATION_ID=org-empty -- bitwarden
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'sees 0 secrets'; then
+if [ "$rc" -ne 0 ] && grep -q 'sees 0 secrets' <<< "$out"; then
   ok "a secrets manager that returns 0 secrets fails"
 else
   say_fail "0 secrets should fail (exit $rc):"; show
@@ -229,24 +229,24 @@ fi
 
 # 5. Vercel Preview variables must match the list.
 run_check vercel-missing VERCEL_PROJECT_ID=prj_missing -- vercel
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q '^MISSING  *vercel: RESEND_API_KEY'; then
+if [ "$rc" -ne 0 ] && grep -q '^MISSING  *vercel: RESEND_API_KEY' <<< "$out"; then
   ok "a variable missing from Vercel Preview fails"
 else
   say_fail "RESEND_API_KEY missing from Vercel should fail (exit $rc):"; show
 fi
 run_check vercel-wrong VERCEL_PROJECT_ID=prj_wrong -- vercel
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'STRIPE_SECRET_KEY is set for preview,production, wanted preview'; then
+if [ "$rc" -ne 0 ] && grep -q 'STRIPE_SECRET_KEY is set for preview,production, wanted preview' <<< "$out"; then
   ok "a Vercel variable with the wrong targets fails"
 else
   say_fail "STRIPE_SECRET_KEY on production too should fail (exit $rc):"; show
 fi
-echo "$out" | grep -q 'NOT_A_VARIABLE' \
+grep -q 'NOT_A_VARIABLE' <<< "$out" \
   && say_fail "a nested \"key\" field was read as a Vercel variable name." \
   || ok "only top-level Vercel variable names are read"
 
 # 6. A blocked host is reported as unreachable.
 run_check unreachable STRIPE_API_BASE="http://127.0.0.1:$dead" -- stripe
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q '^UNREACHABLE stripe: no answer from 127.0.0.1'; then
+if [ "$rc" -ne 0 ] && grep -q '^UNREACHABLE stripe: no answer from 127.0.0.1' <<< "$out"; then
   ok "an unreachable host fails and names the host"
 else
   say_fail "an unreachable Stripe host should fail with UNREACHABLE (exit $rc):"; show
@@ -278,7 +278,7 @@ run_pull() {
 run_pull pull-good
 mode="$(ls -l "$project/.env.local" 2> /dev/null | cut -c1-10)"
 if [ "$rc" -eq 0 ] && [ "$(grep -c '^[A-Z_]*=' "$project/.env.local" 2> /dev/null)" = 2 ] && [ "$mode" = "-rw-------" ] \
-   && echo "$out" | grep -q '^  STRIPE_SECRET_KEY$'; then
+   && grep -q '^  STRIPE_SECRET_KEY$' <<< "$out"; then
   ok "pull-secrets writes .env.local (2 variables, mode 600) and lists names"
 else
   say_fail "pull-secrets should write 2 variables with mode 600 (exit $rc, mode $mode):"; show
@@ -311,7 +311,7 @@ else
 fi
 
 run_pull pull-zero FAKE_BWS=zero
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q '0 secrets' && [ ! -f "$project/.env.local" ]; then
+if [ "$rc" -ne 0 ] && grep -q '0 secrets' <<< "$out" && [ ! -f "$project/.env.local" ]; then
   ok "pull-secrets fails on 0 secrets and writes no file"
 else
   say_fail "pull-secrets should fail on 0 secrets (exit $rc):"; show

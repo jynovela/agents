@@ -35,7 +35,7 @@ cd "$project" || exit 1
 echo "More." >> guide/start.md
 
 out="$(.agents/skills/docs-agent/check.sh 2>&1)"
-echo "$out" | grep -q 'outside the allowed paths' \
+grep -q 'outside the allowed paths' <<< "$out" \
   && ok "default setting: a change in guide/ is outside the Docs-Agent's paths" \
   || say_fail "the default ALLOWED should not cover guide/."
 
@@ -46,7 +46,7 @@ git add .agents/local
 git -c user.name=test -c user.email=test@example.invalid commit -q -m "settings"
 
 out="$(.agents/skills/docs-agent/check.sh 2>&1)"
-echo "$out" | grep -q 'outside the allowed paths' \
+grep -q 'outside the allowed paths' <<< "$out" \
   && say_fail "the check ignored .agents/local/docs-agent.sh." \
   || ok "project setting: the same change is now inside the paths"
 
@@ -54,26 +54,26 @@ out="$("$root/install.sh" "$project" docs-agent 2>&1)" || say_fail "the update w
 [ "$(cat .agents/local/docs-agent.sh 2>/dev/null)" = "$settings" ] \
   && ok "the update kept .agents/local/docs-agent.sh" \
   || say_fail "the update changed or removed .agents/local/docs-agent.sh."
-echo "$out" | grep -q 'Settings in .agents/local/ were kept' \
+grep -q 'Settings in .agents/local/ were kept' <<< "$out" \
   || say_fail "the update didn't say that settings were kept."
-echo "$out" | grep -q '^Project settings: .agents/local/docs-agent.sh$' \
+grep -q '^Project settings: .agents/local/docs-agent.sh$' <<< "$out" \
   || say_fail "doctor.sh didn't list the settings file."
 
 out="$(.agents/skills/docs-agent/check.sh 2>&1)"
-echo "$out" | grep -q 'outside the allowed paths' \
+grep -q 'outside the allowed paths' <<< "$out" \
   && say_fail "after the update the check ignored the project setting." \
   || ok "after the update the check still uses the project setting"
 
 # The settings decide what agents may change, so agents must not edit them.
 echo 'ALLOWED=.' > .agents/local/docs-agent.sh
 out="$(.agents/shared/lint-guard.sh 2>&1)"
-echo "$out" | grep -q 'FAIL' && echo "$out" | grep -q '\.agents/local/docs-agent\.sh' \
+grep -q 'FAIL' <<< "$out" && grep -q '\.agents/local/docs-agent\.sh' <<< "$out" \
   && ok "lint-guard stops a change to a settings file" \
   || say_fail "lint-guard let a change to .agents/local/ through."
 
 echo "not shell (" > .agents/local/docs-agent.sh
 out="$(.agents/shared/doctor.sh 2>&1)"
-echo "$out" | grep -q 'FAIL: .agents/local/docs-agent.sh has a syntax error' \
+grep -q 'FAIL: .agents/local/docs-agent.sh has a syntax error' <<< "$out" \
   && ok "doctor.sh reports a broken settings file" \
   || say_fail "doctor.sh missed a broken settings file."
 

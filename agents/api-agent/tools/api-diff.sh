@@ -51,7 +51,7 @@ echo "== Spec files"
 for s in $SPECS; do
   if [ ! -f "$s" ]; then
     echo "$s: not found"
-  elif echo "$files" | grep -Fqx -- "$s"; then
+  elif grep -Fqx -- "$s" <<< "$files"; then
     echo "$s: changed on this branch"
   else
     echo "$s: unchanged on this branch"
@@ -72,20 +72,20 @@ echo "== Interface lines"
 out="$(printf '%s\n' "$lines" | while IFS="$(printf '\t')" read -r loc text; do
   [ -n "$loc" ] || continue
   file="${loc%:*}"
-  echo "$file" | grep -Eq "$SKIP" && continue
+  grep -Eq "$SKIP" <<< "$file" && continue
   for s in $SPECS; do [ "$file" = "$s" ] && continue 2; done
   # Skip comments.
-  echo "$text" | grep -Eq '^[[:space:]]*(#|//|\*)' && continue
+  grep -Eq '^[[:space:]]*(#|//|\*)' <<< "$text" && continue
   tags=""
-  echo "$text" | grep -Eq "$ROUTE" && tags="$tags,route"
-  echo "$text" | grep -Eq "$PARAM" && tags="$tags,param"
-  echo "$text" | grep -Eq "$HEADER" && tags="$tags,header"
-  echo "$text" | grep -Eq "$RESPONSE" && tags="$tags,response"
-  echo "$text" | grep -Eq "$CLI" && tags="$tags,cli"
-  echo "$text" | grep -Eq "$ENV" && tags="$tags,env"
+  grep -Eq "$ROUTE" <<< "$text" && tags="$tags,route"
+  grep -Eq "$PARAM" <<< "$text" && tags="$tags,param"
+  grep -Eq "$HEADER" <<< "$text" && tags="$tags,header"
+  grep -Eq "$RESPONSE" <<< "$text" && tags="$tags,response"
+  grep -Eq "$CLI" <<< "$text" && tags="$tags,cli"
+  grep -Eq "$ENV" <<< "$text" && tags="$tags,env"
   [ -n "$tags" ] || continue
   kind=added
-  echo "$loc" | grep -q ':-' && kind=removed
+  grep -q ':-' <<< "$loc" && kind=removed
   echo "$loc [$kind${tags}]: $(echo "$text" | sed -E 's/^[[:space:]]+//; s/[A-Za-z0-9_+\/=-]{24,}/<long value hidden>/g')"
 done)"
 if [ -n "$out" ]; then echo "$out"; else echo "None."; fi
