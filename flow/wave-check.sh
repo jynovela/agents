@@ -80,7 +80,7 @@ for f in "${files[@]}"; do
       case "$ids" in
         *" $d "*) echo "  - $d: NOT READY, it is in this same set; start it first"; not_ready=$(( not_ready + 1 )) ;;
         *)
-          if echo "$subjects" | cut -d' ' -f1 | grep -qxF -- "$d:"; then
+          if grep -qxF -- "$d:" <<< "$(echo "$subjects" | cut -d' ' -f1)"; then
             echo "  - $d: landed on $ref"
           else
             echo "  - $d: NOT READY, no commit for it on $ref"

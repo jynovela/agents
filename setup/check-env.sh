@@ -106,7 +106,7 @@ load_env_file() {
     line="${line#export }"
     case "$line" in ''|'#'*) continue ;; esac
     name="${line%%=*}"
-    echo "$name" | grep -Eq '^[A-Za-z_][A-Za-z0-9_]*$' || continue
+    grep -Eq '^[A-Za-z_][A-Za-z0-9_]*$' <<< "$name" || continue
     [ -n "${!name:-}" ] && continue
     value="${line#*=}"
     case "$value" in
@@ -121,7 +121,7 @@ load_env_file() {
 fill() {
   # Replaces {NAME} with the value of NAME. A value may hold another {NAME}.
   local s="$1" name i=0
-  while [ "$i" -lt 10 ] && echo "$s" | grep -q '{[A-Za-z_][A-Za-z0-9_]*}'; do
+  while [ "$i" -lt 10 ] && grep -q '{[A-Za-z_][A-Za-z0-9_]*}' <<< "$s"; do
     name="$(echo "$s" | sed 's/.*{\([A-Za-z_][A-Za-z0-9_]*\)}.*/\1/')"
     s="${s//\{$name\}/${!name:-}}"
     i=$((i + 1))
@@ -288,7 +288,7 @@ probe_vercel() {
     fi
   done <<< "$VERCEL_VARS"
   for name in $(printf '%s\n' "$have" | cut -f1 | sort -u); do
-    printf '%s\n' "$VERCEL_VARS" | awk '{ print $1 }' | grep -qx "$name" \
+    grep -qx "$name" <<< "$(printf '%s\n' "$VERCEL_VARS" | awk '{ print $1 }')" \
       || echo "NOTE        vercel: $name is in Vercel but not in the list."
   done
   [ "$bad" -eq 0 ] && echo "OK          vercel (Preview variable names and targets match the list)"
@@ -326,7 +326,7 @@ while IFS='|' read -r vendor kind var url ok; do
     sigv4)
       id_var="${var%%:*}"; secret_var="${var#*:}"
       if [ -z "${!id_var:-}" ] || [ -z "${!secret_var:-}" ]; then echo "SKIP        $vendor: $id_var or $secret_var not set"; continue; fi
-      if ! curl --help all 2>/dev/null | grep -q aws-sigv4; then
+      if ! grep -q aws-sigv4 <<< "$(curl --help all 2>/dev/null)"; then
         problem "FAIL        $vendor: this curl is too old for S3 signing. Install curl 7.75 or later."; continue
       fi
       code="$(call "aws-sigv4 = \"aws:amz:auto:s3\"

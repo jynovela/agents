@@ -88,7 +88,7 @@ if [ "$own" = "$(cat "$p/.github/dependabot.yml" "$p/.github/workflows/dependabo
 else
   say_fail "install.sh changed a dependabot.yml or auto-merge workflow the project wrote"
 fi
-if echo "$out" | grep -q 'ADD BY HAND: .github/dependabot.yml has no entry for npm'; then
+if grep -q 'ADD BY HAND: .github/dependabot.yml has no entry for npm' <<< "$out"; then
   ok "it prints an ADD BY HAND block for the missing npm entry"
 else
   say_fail "install.sh should print ADD BY HAND for npm. Its output:"

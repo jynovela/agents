@@ -39,7 +39,7 @@ expect_fail() {
   local out
   if out="$(run)"; then
     say_fail "$1: expected a failure"
-  elif echo "$out" | grep -qF -- "$2"; then
+  elif grep -qF -- "$2" <<< "$out"; then
     echo "ok: $1"
   else
     say_fail "$1: failed, but without \"$2\""
@@ -119,7 +119,7 @@ st="$root/agents/rigor-agent/tools/rigor-stats.py"
 stat_is() {
   local got
   got="$(python3 -I "$st" "${@:2}" 2>&1 | tail -1)"
-  echo "$got" | grep -qF -- "$1" && echo "ok: stats $2" || say_fail "rigor-stats.py ${*:2} printed \"$got\", expected \"$1\""
+  grep -qF -- "$1" <<< "$got" && echo "ok: stats $2" || say_fail "rigor-stats.py ${*:2} printed \"$got\", expected \"$1\""
 }
 stat_is "RESULT: 194 pairs" winrate-n --target 0.6
 stat_is "win rate of 0.64 or more" winrate-mde --n 100

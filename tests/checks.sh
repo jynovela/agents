@@ -501,7 +501,7 @@ EOF
 expect() {
   if [ "$2" = pass ] && [ "$4" -eq 0 ]; then
     ok "$1: passed"
-  elif [ "$2" = fail ] && [ "$4" -ne 0 ] && echo "$5" | grep -qF -- "$3"; then
+  elif [ "$2" = fail ] && [ "$4" -ne 0 ] && grep -qF -- "$3" <<< "$5"; then
     ok "$1: failed as it should"
   else
     say_fail "$1: wanted $2${3:+ (\"$3\")}, got exit $4. Its FAIL lines:"
@@ -596,14 +596,14 @@ accept_setting="ACCEPT_START='touch \"\$STUB_UP\"; echo accept >> \"\$STARTS_LOG
 starts_only_accept() { # $1: label
   # The implementer check may start the dev server again at the end, to leave
   # it as it found it; every acceptance run must use ACCEPT_START.
-  if [ -s "$STARTS_LOG" ] && ! sed '$ { /^dev$/d; }' "$STARTS_LOG" | grep -qv '^accept$'; then
+  if [ -s "$STARTS_LOG" ] && [ -z "$(sed '$ { /^dev$/d; }' "$STARTS_LOG" | grep -v '^accept$')" ]; then
     ok "$1: the app was started with ACCEPT_START only"
   else
     say_fail "$1: the app should start with ACCEPT_START only; starts were: $(tr '\n' ' ' < "$STARTS_LOG" 2>/dev/null)"
   fi
 }
 shows_reload() { # $1: label
-  if echo "$out" | grep -q 'recompiled or reloaded' && echo "$out" | grep -qF 'Compiling /items/[id]'; then
+  if grep -q 'recompiled or reloaded' <<< "$out" && grep -qF 'Compiling /items/[id]' <<< "$out"; then
     ok "$1: the reload line from the app log is printed"
   else
     say_fail "$1: the check should print the app's reload line. Its output:"; echo "$out" | tail -15 | sed 's/^/    /'
@@ -684,7 +684,7 @@ run_pair() {
   if [ "$2" = pass ]; then
     expect "$1, first check" pass "" "$s1" "$o1"
     expect "$1, second check" pass "" "$s2" "$o2"
-  elif { [ "$s1" -ne 0 ] && echo "$o1" | grep -Eq "$3"; } || { [ "$s2" -ne 0 ] && echo "$o2" | grep -Eq "$3"; }; then
+  elif { [ "$s1" -ne 0 ] && grep -Eq "$3" <<< "$o1"; } || { [ "$s2" -ne 0 ] && grep -Eq "$3" <<< "$o2"; }; then
     ok "$1: a check failed as it should"
   else
     say_fail "$1: wanted a check to fail with \"$3\", got exits $s1 and $s2"
@@ -815,7 +815,7 @@ impl_check() { out="$(CASE=pass .agents/skills/implementer-agent/check.sh "$@" a
 reuse_project "REUSE_BEFORE=1"
 impl_check
 expect "reuse: stored HEAD result" pass "" "$?" "$out"
-if echo "$out" | grep -q 'Reused the result stored' && [ "$(before_runs)" = 0 ]; then
+if grep -q 'Reused the result stored' <<< "$out" && [ "$(before_runs)" = 0 ]; then
   ok "reuse: no tests ran on HEAD"
 else
   say_fail "reuse: the check should reuse the stored HEAD result; HEAD runs: $(before_runs)"
@@ -831,7 +831,7 @@ cd "$tmp" || exit 1
 reuse_project "REUSE_BEFORE=1; REUSE_CHECK_EVERY=1"
 impl_check
 expect "spot check" pass "" "$?" "$out"
-if [ "$(before_runs)" = 1 ] && ! echo "$out" | grep -q 'WARN: the stored result'; then
+if [ "$(before_runs)" = 1 ] && ! grep -q 'WARN: the stored result' <<< "$out"; then
   ok "spot check: HEAD ran, and it agreed"
 else
   say_fail "spot check: HEAD should run once with no WARN; ran $(before_runs)"
@@ -843,7 +843,7 @@ f="$(git rev-parse --git-path agents-results)/$(git rev-parse 'HEAD^{tree}')-$(.
 sed 's/^ACCEPT_RESULT FAIL test_c1_adds_item$/ACCEPT_RESULT PASS test_c1_adds_item/' "$f" > "$f.new" && mv "$f.new" "$f"
 impl_check
 expect "spot check, wrong stored result" pass "" "$?" "$out"
-if echo "$out" | grep -q 'WARN: the stored result for HEAD differs' && grep -q 'differ' "$(git rev-parse --git-path agents-results)/mismatches.log"; then
+if grep -q 'WARN: the stored result for HEAD differs' <<< "$out" && grep -q 'differ' "$(git rev-parse --git-path agents-results)/mismatches.log"; then
   ok "spot check: a wrong stored result is reported, and the real run counts"
 else
   say_fail "spot check: a wrong stored result should print a WARN and go to mismatches.log"
@@ -877,7 +877,7 @@ impl_check --static
 expect "implementer --static, fenced file" fail "changed files the agent must never change" "$?" "$out"
 impl_check
 expect "implementer full, fenced file" fail "changed files the agent must never change" "$?" "$out"
-if [ "$(all_runs)" = 0 ] && echo "$out" | grep -q '== Tests: not run'; then
+if [ "$(all_runs)" = 0 ] && grep -q '== Tests: not run' <<< "$out"; then
   ok "fail fast: no tests after a static failure"
 else
   say_fail "fail fast: the full check ran tests after a static failure: $(all_runs)"

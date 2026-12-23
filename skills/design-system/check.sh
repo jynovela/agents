@@ -60,9 +60,9 @@ echo "== Components"
 comp="$(part Components)"
 IFS='|' read -r -a names <<< "$COMPONENTS"
 for c in "${names[@]}"; do
-  printf '%s\n' "$comp" | grep -qiE "^\| *$c *\|" || say_fail "Components table has no row for \"$c\""
+  grep -qiE "^\| *$c *\|" <<< "$comp" || say_fail "Components table has no row for \"$c\""
 done
-printf '%s\n' "$comp" | grep -qE '^Components page: *[^ ]' || say_fail "\"## Components\" needs a line \"Components page: <path>\""
+grep -qE '^Components page: *[^ ]' <<< "$comp" || say_fail "\"## Components\" needs a line \"Components page: <path>\""
 echo "Done."
 
 echo "== Contrast"
@@ -96,7 +96,7 @@ done <<< "$pairs"
 
 echo "== Every color has a contrast line"
 for c in $(part Color | grep -E '^\|' | awk -F'|' '{print $3}' | grep -oE '#[0-9A-Fa-f]{6}' | tr 'a-f' 'A-F' | sort -u); do
-  printf '%s\n' "$pairs" | tr 'a-f' 'A-F' | grep -qF "$c" \
+  grep -qF "$c" <<< "$(printf '%s\n' "$pairs" | tr 'a-f' 'A-F')" \
     || say_fail "$c is in the color table but in no \"Contrast:\" line. Pair it with its background, or replace it with a color that passes."
 done
 echo "Done."
@@ -115,7 +115,7 @@ echo "== Existing UI lines are real"
 while IFS= read -r line; do
   [ -n "$line" ] || continue
   loc="$(printf '%s\n' "$line" | sed -nE 's/^ *- *`?([^`: ]+):([0-9]+).*/\1 \2/p')"
-  [ -n "$loc" ] || { printf '%s\n' "$line" | grep -qiE '^ *- *None' || say_fail "existing UI line must be \"- <file>:<line>: <what>\": ${line:0:50}"; continue; }
+  [ -n "$loc" ] || { grep -qiE '^ *- *None' <<< "$line" || say_fail "existing UI line must be \"- <file>:<line>: <what>\": ${line:0:50}"; continue; }
   set -- $loc
   if [ ! -f "$1" ]; then
     say_fail "existing UI points to $1, which doesn't exist"

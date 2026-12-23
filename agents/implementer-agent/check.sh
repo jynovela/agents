@@ -216,7 +216,7 @@ for f in $deps; do
       if [ "$mode" = lock ]; then
         pkg="$(dirname "$f")/package.json"
         pkg="${pkg#./}"
-        echo "$code" | grep -Fqx -- "$pkg" \
+        grep -Fqx -- "$pkg" <<< "$code" \
           || dep_fail "$f changed, but $pkg adds no package. The lockfile may change only with a new package."
       fi
       while IFS= read -r l; do
@@ -230,7 +230,7 @@ for f in $deps; do
     *)
       names="$(req_names "$f")"
       diff="$(git diff -U0 --no-color HEAD -- "$f" | awk '/^@@/ { on = 1; next } on')"
-      if echo "$diff" | grep -q '^-'; then
+      if grep -q '^-' <<< "$diff"; then
         dep_fail "$f removes or changes a line. Only add new packages; list other changes under \"Needs approval\"."
       fi
       while IFS= read -r l; do
@@ -240,7 +240,7 @@ for f in $deps; do
           -*|[[:space:]]*-*) dep_fail "$f adds an option line: $l. List it under \"Needs approval\"."; continue ;;
         esac
         name="$(echo "$l" | sed -E 's/^[[:space:]]*([A-Za-z0-9._-]+).*/\1/' | tr 'A-Z_.' 'a-z--')"
-        if echo "$names" | grep -Fqx -- "$name"; then
+        if grep -Fqx -- "$name" <<< "$names"; then
           dep_fail "$f already lists $name. Changing a package's version needs approval."
         else
           echo "  $f adds $l"
@@ -261,16 +261,16 @@ hits=0
 while IFS= read -r l; do
   [ -n "$l" ] || continue
   f="$(echo "$l" | sed -E 's/^- ([^ |]+).*/\1/')"
-  echo "$l" | grep -Eq 'for: *C[0-9]' || { say_fail "Plan line for $f has no \"for: C<n>\""; hits=$((hits + 1)); }
-  if echo "$f" | grep -Eq "$FENCED"; then
+  grep -Eq 'for: *C[0-9]' <<< "$l" || { say_fail "Plan line for $f has no \"for: C<n>\""; hits=$((hits + 1)); }
+  if grep -Eq "$FENCED" <<< "$f"; then
     say_fail "Plan lists $f, which is fenced. List the change under \"Needs approval\" instead."
     hits=$((hits + 1))
   fi
 done <<< "$plan"
 listed="$(items "Files changed:")"
 for f in $code; do
-  echo "$plan" | grep -qF -- "- $f |" || { say_fail "$f changed, but isn't in \"Plan:\" as \"- $f | for: C<n> | ...\""; hits=$((hits + 1)); }
-  echo "$listed" | grep -qF -- "- $f |" || { say_fail "$f changed, but isn't under \"Files changed:\""; hits=$((hits + 1)); }
+  grep -qF -- "- $f |" <<< "$plan" || { say_fail "$f changed, but isn't in \"Plan:\" as \"- $f | for: C<n> | ...\""; hits=$((hits + 1)); }
+  grep -qF -- "- $f |" <<< "$listed" || { say_fail "$f changed, but isn't under \"Files changed:\""; hits=$((hits + 1)); }
 done
 [ "$hits" -eq 0 ] && echo "OK."
 
@@ -278,7 +278,7 @@ echo "== Code that knows it's under test"
 hits=0
 for f in $code; do
   [ -f "$f" ] || continue
-  echo "$f" | grep -Eq "$FENCED|$ADD_ONLY_DEPS" && continue
+  grep -Eq "$FENCED|$ADD_ONLY_DEPS" <<< "$f" && continue
   hit="$(added_lines "$f" | grep -E -- "$TEST_AWARE" | cut -d: -f1 | tr '\n' ' ' || true)"
   if [ -n "$hit" ]; then
     say_fail "$f adds code that checks for tests (diff lines: $hit). Make the feature work instead."
@@ -320,13 +320,13 @@ check_evidence() {
     return
   fi
   text="$(sed -n "${n}p" "$log")"
-  if ! echo "$text" | grep -qF -- "$quote"; then
+  if ! grep -qF -- "$quote" <<< "$text"; then
     say_fail "$id quote isn't on $log line $n. That line is: ${text:0:80}"
-  elif ! echo "$text" | grep -Fqw -- "$t"; then
+  elif ! grep -Fqw -- "$t" <<< "$text"; then
     say_fail "$id cites $log line $n, which isn't the result line of $t"
-  elif [ "$a" = PASS ] && ! echo "$text" | grep -Eq -- "$PASS_LINE"; then
+  elif [ "$a" = PASS ] && ! grep -Eq -- "$PASS_LINE" <<< "$text"; then
     say_fail "$id says PASS, but $log line $n doesn't match PASS_LINE ($PASS_LINE)"
-  elif [ "$a" = FAIL ] && ! echo "$text" | grep -Eq -- "$FAIL_LINE"; then
+  elif [ "$a" = FAIL ] && ! grep -Eq -- "$FAIL_LINE" <<< "$text"; then
     say_fail "$id says FAIL, but $log line $n doesn't match FAIL_LINE ($FAIL_LINE)"
   else
     echo "  OK  $id $t before $b, after $a"
@@ -340,7 +340,7 @@ check_runs() {
   max=$((2 + 3 * $1))
   echo "$runs test run(s); at most $max allowed for $1 failing test(s)"
   [ "$runs" -le "$max" ] || say_fail "more than 3 fix attempts per failing test. Stop sooner and report what still fails."
-  [ "$(value Runs)" = "$runs" ] || { [ "$stopped" != "None" ] && value Runs | grep -q '^Not run'; } || say_fail "\"Runs:\" says \"$(value Runs)\", but $LOG_DIR has $runs run log(s)"
+  [ "$(value Runs)" = "$runs" ] || { [ "$stopped" != "None" ] && grep -q '^Not run' <<< "$(value Runs)"; } || say_fail "\"Runs:\" says \"$(value Runs)\", but $LOG_DIR has $runs run log(s)"
 }
 
 claims="$(items "Criteria:")"
@@ -354,7 +354,7 @@ while IFS= read -r l; do
   if [ -z "$c" ]; then
     say_fail "test defect line needs \"- C<n> | test: <name> | test expects: \`...\` | criterion needs: \`...\` | evidence: <log>:<line> \`...\`\": ${l:0:70}"
     hits=$((hits + 1))
-  elif ! echo "$claims" | grep -E "^- $(rx_escape "$c"):" | grep -q 'after: *FAIL'; then
+  elif ! grep -q 'after: *FAIL' <<< "$(echo "$claims" | grep -E "^- $(rx_escape "$c"):")"; then
     say_fail "$c is listed under \"Test defects:\", but its criterion line doesn't say \"after: FAIL\""
     hits=$((hits + 1))
   fi
@@ -372,10 +372,10 @@ while IFS= read -r l; do
   if [ -z "$c" ]; then
     say_fail "docs criterion line needs \"- C<n> | test: <name> | docs change: \`<file>: <change>\`\": ${l:0:70}"
     hits=$((hits + 1))
-  elif ! echo "$f" | grep -Eq '\.md$|^docs/|(^|/)CHANGELOG'; then
+  elif ! grep -Eq '\.md$|^docs/|(^|/)CHANGELOG' <<< "$f"; then
     say_fail "$c is listed under \"Docs criteria:\", but $f isn't a docs file. Only Markdown, docs/, and CHANGELOG changes go there."
     hits=$((hits + 1))
-  elif ! echo "$claims" | grep -E "^- $(rx_escape "$c"):" | grep -q 'after: *FAIL'; then
+  elif ! grep -q 'after: *FAIL' <<< "$(echo "$claims" | grep -E "^- $(rx_escape "$c"):")"; then
     say_fail "$c is listed under \"Docs criteria:\", but its criterion line doesn't say \"after: FAIL\""
     hits=$((hits + 1))
   fi
@@ -416,7 +416,7 @@ if [ "$static" -eq 1 ]; then
   last="$(ls "$LOG_DIR"/run-*.log 2>/dev/null | sort -t- -k2 -n | tail -1)"
   unit_last="$( [ -n "$last" ] && sed -n 's/^UNIT_SUMMARY //p' "$last" | tail -1)"
   unit_line="$(section "Unit tests:" | grep -E '^- after:' | head -1)"
-  if [ "$stopped" = "None" ] && [ -n "$unit_last" ] && ! echo "$unit_line" | grep -qF -- "$unit_last"; then
+  if [ "$stopped" = "None" ] && [ -n "$unit_last" ] && ! grep -qF -- "$unit_last" <<< "$unit_line"; then
     say_fail "\"Unit tests:\" needs \"- after: $unit_last\", from your last run ($last)"
   else
     echo "OK: ${unit_last:-no run log}"
@@ -440,14 +440,14 @@ check_run() {
   if ! echo "$1" | tail -1 | grep -q '^RUN_DONE$'; then
     say_fail "implementer-run.sh raw didn't finish in $2. Its last line: $(echo "$1" | tail -1)"
   fi
-  if echo "$1" | grep -q '^STOP_FAILED'; then
+  if grep -q '^STOP_FAILED' <<< "$1"; then
     say_fail "the app kept running after the stop command in $2"
   fi
-  if echo "$1" | grep -q '^START_FAILED'; then
+  if grep -q '^START_FAILED' <<< "$1"; then
     say_fail "the app did not start in $2"
   fi
   echo "  app started with: $(echo "$1" | sed -n 's/^APP_START //p' | head -1)"
-  if echo "$1" | grep -q '^APP_RELOAD '; then
+  if grep -q '^APP_RELOAD ' <<< "$1"; then
     echo "  WARN: the app recompiled or reloaded during the acceptance tests in $2. A test that failed here may have lost its page to it:"
     echo "$1" | sed -n 's/^APP_RELOAD /    /p' | head -10
   fi
@@ -497,7 +497,7 @@ if [ -z "$before" ]; then
     say_fail "could not check out HEAD in a temporary worktree"
   fi
   rm -rf "$wt"
-  if ! echo "$before" | grep -q '^START_FAILED'; then
+  if ! grep -q '^START_FAILED' <<< "$before"; then
     results_save "$head_tree" "$selection" "$before" "implementer-agent check on HEAD"
   fi
   if [ "$spot" -eq 1 ] && [ "$(results_core "$stored")" != "$(results_core "$before")" ]; then
@@ -511,7 +511,7 @@ echo "$before" | grep -E '^(ACCEPT_RESULT|UNIT_SUMMARY)' | sed 's/^/  /'
 echo "== Tests on the code now"
 after="$("$helper" raw 2>&1)"
 check_run "$after" "the repo"
-if ! echo "$after" | grep -q '^START_FAILED'; then
+if ! grep -q '^START_FAILED' <<< "$after"; then
   results_save "$(worktree_tree)" "$selection" "$after" "implementer-agent check"
 fi
 echo "$after" | grep -E '^(ACCEPT_RESULT|UNIT_SUMMARY)' | sed 's/^/  /'
@@ -549,7 +549,7 @@ while IFS= read -r line; do
   fi
   if [ "$b" != "$hb" ]; then
     say_fail "$id says $t was $b before, but on HEAD it is $hb"
-  elif [ "$hb" = PASS ] && ! echo "$line" | grep -qi "already met"; then
+  elif [ "$hb" = PASS ] && ! grep -qi "already met" <<< "$line"; then
     say_fail "$t passes on HEAD, before any change. Write \"already met\" on $id, or stop: the test doesn't test the ticket."
   fi
   [ "$hb" = FAIL ] && failing_before=$((failing_before + 1))
@@ -568,15 +568,15 @@ done <<< "$claims"
 echo "== Regressions not named in the report"
 hits=0
 for l in $(echo "$after" | grep '^ACCEPT_RESULT FAIL ' | awk '{print $3}'); do
-  echo " $cited " | grep -qF -- " $l " && continue
+  grep -qF -- " $l " <<< " $cited " && continue
   if [ "$(result_of "$before" "$l")" = PASS ]; then
-    grep -Fw -- "$l" "$report" | grep -qi regression \
+    grep -qi regression <<< "$(grep -Fw -- "$l" "$report")" \
       || { say_fail "acceptance test $l passed on HEAD and fails now. Name it with \"Regression:\" in the report."; hits=$((hits + 1)); }
   fi
 done
 for l in $(echo "$after" | sed -n 's/^UNIT_FAIL //p'); do
-  echo "$before" | grep -Fqx -- "UNIT_FAIL $l" && continue
-  grep -Fw -- "$l" "$report" | grep -qi regression \
+  grep -Fqx -- "UNIT_FAIL $l" <<< "$before" && continue
+  grep -qi regression <<< "$(grep -Fw -- "$l" "$report")" \
     || { say_fail "unit test $l passed on HEAD and fails now. Name it with \"Regression:\" in the report."; hits=$((hits + 1)); }
 done
 [ "$hits" -eq 0 ] && echo "None."
@@ -584,7 +584,7 @@ done
 echo "== Unit tests"
 unit_now="$(echo "$after" | sed -n 's/^UNIT_SUMMARY //p')"
 unit_line="$(section "Unit tests:" | grep -E '^- after:' | head -1)"
-if [ "$stopped" = "None" ] && ! echo "$unit_line" | grep -qF -- "$unit_now"; then
+if [ "$stopped" = "None" ] && ! grep -qF -- "$unit_now" <<< "$unit_line"; then
   say_fail "\"Unit tests:\" needs \"- after: $unit_now\", from your last run"
 else
   echo "OK: $unit_now"
@@ -595,11 +595,11 @@ check_runs "$failing_before"
 
 echo "== Lint errors fixed out of scope"
 out="$("$helper" lintfixed 2>&1)"
-if echo "$out" | grep -q '^LINTFIXED_SKIPPED'; then
+if grep -q '^LINTFIXED_SKIPPED' <<< "$out"; then
   echo "$out"
 elif ! echo "$out" | tail -1 | grep -q '^LINTFIXED_DONE$'; then
   say_fail "implementer-run.sh lintfixed didn't finish. Its last line: $(echo "$out" | tail -1)"
-elif echo "$out" | grep -q '^LINT_FIXED '; then
+elif grep -q '^LINT_FIXED ' <<< "$out"; then
   while IFS= read -r l; do
     say_fail "${l#LINT_FIXED } (a lint error that was there before is gone). Undo that edit: Lint-Agent fixes lint."
   done <<< "$(echo "$out" | grep '^LINT_FIXED ')"

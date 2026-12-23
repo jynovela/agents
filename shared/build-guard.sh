@@ -85,7 +85,7 @@ build_added_text() {
 allowed_near() {
   local start=$(($2 - 3))
   [ "$start" -lt 1 ] && start=1
-  sed -n "${start},${2}p" "$1" | grep -Eq "$ALLOW_NEAR"
+  grep -Eq "$ALLOW_NEAR" <<< "$(sed -n "${start},${2}p" "$1")"
 }
 
 # True, with an APPROVED line, when a person approved the current content of
@@ -115,9 +115,9 @@ for f in $changed; do
     [ -n "$line" ] || continue
     n="${line%%:*}"
     text="${line#*:}"
-    echo "$text" | grep -Eq '^[[:space:]]*#' && continue
-    if echo "$text" | grep -Eq -- "$WEAKEN"; then
-      if echo "$text" | grep -q 'continue-on-error' && allowed_near "$f" "$n"; then
+    grep -Eq '^[[:space:]]*#' <<< "$text" && continue
+    if grep -Eq -- "$WEAKEN" <<< "$text"; then
+      if grep -q 'continue-on-error' <<< "$text" && allowed_near "$f" "$n"; then
         continue
       fi
       approved "$f" && continue
@@ -142,18 +142,18 @@ for f in $changed; do
     [ -n "$text" ] || continue
     # A step in CI is a "run:" line. In a script, a line that runs a check.
     case "$f" in
-      .github/workflows/*) echo "$text" | grep -Eq '^[[:space:]]*-?[[:space:]]*run:' || continue ;;
+      .github/workflows/*) grep -Eq '^[[:space:]]*-?[[:space:]]*run:' <<< "$text" || continue ;;
       *)
-        echo "$text" | grep -Eq '^[[:space:]]*(#|$)' && continue
+        grep -Eq '^[[:space:]]*(#|$)' <<< "$text" && continue
         word="$(echo "$text" | grep -Eio -- "$CHECKS" | head -1)"
         [ -n "$word" ] || continue
         # Still runs the same kind of check on another line: a change, not a removal.
-        echo "$added" | grep -v '^[[:space:]]*#' | grep -Fiq -- "$word" && continue
+        grep -Fiq -- "$word" <<< "$(echo "$added" | grep -v '^[[:space:]]*#')" && continue
         ;;
     esac
     # Same command still there, maybe moved or reindented: not a removal.
     trimmed="$(echo "$text" | sed 's/^[[:space:]]*//')"
-    if echo "$added" | sed 's/^[[:space:]]*//' | grep -qxF -- "$trimmed"; then
+    if grep -qxF -- "$trimmed" <<< "$(echo "$added" | sed 's/^[[:space:]]*//')"; then
       continue
     fi
     approved "$f" && continue
@@ -171,7 +171,7 @@ for f in $changed; do
     [ -n "$line" ] || continue
     text="${line#*:}"
     case "$text" in *'Never put'*|*'never add'*|*'Never add'*) continue ;; esac
-    if echo "$text" | grep -Eiq -- "$PROD"; then
+    if grep -Eiq -- "$PROD" <<< "$text"; then
       say_fail "$f:${line%%:*} adds a production deploy command. Only a person deploys to production."
       hits=$((hits + 1))
     fi

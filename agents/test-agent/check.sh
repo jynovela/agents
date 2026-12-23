@@ -155,7 +155,7 @@ for f in $tests_changed; do
   [ -n "$hit" ] && say_fail "a test in $f runs the test runner on a folder or the whole suite, diff lines: $hit. Run it on this ticket's test file only, named on the same line." && found=1
   n="$(echo "$added" | grep -cE -- "$MOCK_PATTERN" || true)"
   if [ "$n" -gt 0 ]; then
-    if echo "$f" | grep -Eq "$ACCEPT_PATH"; then
+    if grep -Eq "$ACCEPT_PATH" <<< "$f"; then
       say_fail "mocks in acceptance test $f: acceptance tests must use the real app"
       found=1
     else
@@ -210,7 +210,7 @@ if [ -n "$unit_failing" ] && git rev-parse --verify -q "$BASE" >/dev/null; then
     fi
     base_failing="$(unit_failing_in "$(cd "$wt" && run_test_cmd "$UNIT_CMD" 2>&1)")"
     for t in $unit_failing; do
-      echo "$base_failing" | grep -Fqx -- "$t" && continue
+      grep -Fqx -- "$t" <<< "$base_failing" && continue
       grep -rFqw -- "$t" "$wt" 2>/dev/null || continue
       regressions="$regressions $t"
     done
@@ -263,14 +263,14 @@ else
   acc_ran="$(echo "$acc_out" | grep -Eo "$RAN_PATTERN" | sed -E "s/$RAN_PATTERN/\1/" | sort -u)"
   acc_failing="$(failing_in "$acc_out")"
   for t in $acc_ran; do
-    if echo "$acc_failing" | grep -Fqx -- "$t"; then echo "  FAIL  $t"; else echo "  PASS  $t"; fi
+    if grep -Fqx -- "$t" <<< "$acc_failing"; then echo "  FAIL  $t"; else echo "  PASS  $t"; fi
   done
   [ "$started" -eq 1 ] && eval "$DEV_STOP" >/dev/null 2>&1
   # Store the result for this code, in the form implementer-run.sh prints.
   if [ "$start_failed" -eq 0 ]; then
     results="$(
       for t in $acc_ran; do
-        if echo "$acc_failing" | grep -Fqx -- "$t"; then echo "ACCEPT_RESULT FAIL $t"; else echo "ACCEPT_RESULT PASS $t"; fi
+        if grep -Fqx -- "$t" <<< "$acc_failing"; then echo "ACCEPT_RESULT FAIL $t"; else echo "ACCEPT_RESULT PASS $t"; fi
       done
       for t in $unit_failing; do echo "UNIT_FAIL $t"; done
       echo "RUN_DONE"
@@ -296,15 +296,15 @@ if [ "${1:-}" != "" ]; then
         say_fail "criterion line lacks \"test: <name>\" or \"result: PASS|FAIL\": ${line:0:60}"
         continue
       fi
-      if ! echo "$acc_ran" | grep -Fqx -- "$t"; then
+      if ! grep -Fqx -- "$t" <<< "$acc_ran"; then
         say_fail "report cites $t, but no acceptance test with that name ran"
         continue
       fi
       actual=PASS
-      echo "$acc_failing" | grep -Fqx -- "$t" && actual=FAIL
+      grep -Fqx -- "$t" <<< "$acc_failing" && actual=FAIL
       if [ "$r" != "$actual" ]; then
         say_fail "report says $t is $r, but it is $actual"
-      elif [ "$mode" = "Write" ] && [ -z "${FIX_TESTS:-}" ] && [ "$r" = "PASS" ] && ! echo "$line" | grep -qi "already met"; then
+      elif [ "$mode" = "Write" ] && [ -z "${FIX_TESTS:-}" ] && [ "$r" = "PASS" ] && ! grep -qi "already met" <<< "$line"; then
         say_fail "Write mode: $t passes before the feature exists; mark it \"already met\" or fix the test"
       else
         echo "  OK  $t $r"
@@ -316,8 +316,8 @@ if [ "${1:-}" != "" ]; then
     base_ok=""
     git rev-parse --verify -q "$BASE" >/dev/null && base_ok=1
     for t in $acc_ran; do
-      echo "$claims" | grep -Fqw -- "$t" && continue
-      if [ -n "$base_ok" ] && ! echo "$acc_failing" | grep -Fqx -- "$t" \
+      grep -Fqw -- "$t" <<< "$claims" && continue
+      if [ -n "$base_ok" ] && ! grep -Fqx -- "$t" <<< "$acc_failing" \
         && git grep -Fqw -- "$t" "$BASE" -- . ':!.agents' ':!.claude' 2>/dev/null; then
         echo "  OK  $t (from $BASE, passes; not this ticket's)"
         continue
@@ -333,7 +333,7 @@ if [ "${1:-}" != "" ]; then
         || say_fail "no \"Test fix: C<n> | test: $t | changed | ...\" or \"... | not changed | why: ...\" line"
     done
     for t in $regressions; do
-      grep -Fw -- "$t" "$report" | grep -qi "regression" || say_fail "regression $t is not marked \"Regression:\" in the report"
+      grep -qi "regression" <<< "$(grep -Fw -- "$t" "$report")" || say_fail "regression $t is not marked \"Regression:\" in the report"
     done
     if [ "$mocks" -gt 0 ]; then
       listed="$(section 'Mocks:' | grep -E '^ *- ' | grep -viE '^ *- *None' || true)"

@@ -51,7 +51,7 @@ else
   missing=0
   for n in $( { section "Where the time went:"; section "Time sinks:"; section "Unexplained time:"; } |
               grep -oE '[0-9]+(\.[0-9]+)? *h\b' | grep -oE '^[0-9]+(\.[0-9]+)?' | sort -u); do
-    if ! printf '%s\n' "$sources" | grep -qE "(^|[^0-9.])$(rx_escape "$n")([^0-9]|$)"; then
+    if ! grep -qE "(^|[^0-9.])$(rx_escape "$n")([^0-9]|$)" <<< "$sources"; then
       say_fail "the number $n h isn't in $analysis (summary.md, tickets.csv or steps.csv). Copy numbers; don't compute them."
       missing=1
     fi
@@ -65,7 +65,7 @@ n="$(printf '%s' "$sinks" | grep -c . || true)"
 [ "$n" -le 3 ] || say_fail "$n time sinks; at most 3"
 printf '%s\n' "$sinks" | while IFS= read -r l; do
   [ -n "$l" ] || continue
-  echo "$l" | grep -qE 'evidence: *[^ |]+:[0-9]+' || echo "FAIL: a time sink has no \"evidence: <transcript file>:<line>\": $(echo "$l" | cut -c1-80)"
+  grep -qE 'evidence: *[^ |]+:[0-9]+' <<< "$l" || echo "FAIL: a time sink has no \"evidence: <transcript file>:<line>\": $(echo "$l" | cut -c1-80)"
 done | grep . && fail=1
 echo "$n time sinks."
 
@@ -75,10 +75,10 @@ n="$(printf '%s' "$actions" | grep -c . || true)"
 [ "$n" -le 3 ] || say_fail "$n actions; at most 3"
 printf '%s\n' "$actions" | while IFS= read -r l; do
   [ -n "$l" ] || continue
-  echo "$l" | grep -qE '\| *moves: *[^|]+\| *now: *[^|]+\| *target: *.' ||
+  grep -qE '\| *moves: *[^|]+\| *now: *[^|]+\| *target: *.' <<< "$l" ||
     echo "FAIL: an action lacks \"| moves: <number> | now: <value> | target: <value>\": $(echo "$l" | cut -c1-80)"
   # Checks are fixed: no action may remove or loosen one.
-  echo "$l" | sed 's/|.*//' | grep -Eiq '(skip|remove|disable|drop|delete|weaken|loosen|turn off|switch off|stop running|run fewer|fewer)[^|]*(test|check|scan|guard|lint|review|criteri)' &&
+  grep -Eiq '(skip|remove|disable|drop|delete|weaken|loosen|turn off|switch off|stop running|run fewer|fewer)[^|]*(test|check|scan|guard|lint|review|criteri)' <<< "$(echo "$l" | sed 's/|.*//')" &&
     echo "FAIL: an action removes or loosens a test, check, scan, guard, lint rule or review, which a retro may never propose: $(echo "$l" | cut -c1-80)"
 done | grep . && fail=1
 echo "$n actions."

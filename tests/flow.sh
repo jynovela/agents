@@ -53,7 +53,7 @@ agent() {
 
 expect() {
   local what="$1" want="$2" got="$3"
-  echo "$got" | grep -qF "$want" || { say_fail "$what: expected \"$want\", got:"; echo "$got" | sed 's/^/    /'; }
+  grep -qF "$want" <<< "$got" || { say_fail "$what: expected \"$want\", got:"; echo "$got" | sed 's/^/    /'; }
 }
 
 IMPL_OK='Stopped: None
@@ -83,7 +83,7 @@ expect "end flags" "Security-Agent's result is REVIEW" "$out"
 # The agents run --static; ticket.sh's own check is always the full one.
 grep -l -- '--static' "$proj"/.runs/ITEM-1/*.check.txt > /dev/null 2>&1 && say_fail "happy: ticket.sh passed --static to a check"
 [ -z "$(git -C "$proj" status --porcelain)" ] || say_fail "happy: the tree isn't clean at the end"
-git -C "$proj" log --format=%s main..HEAD | grep -q '^ITEM-1: test-agent (write)$' || say_fail "happy: commit message for the write step is missing"
+grep -q '^ITEM-1: test-agent (write)$' <<< "$(git -C "$proj" log --format=%s main..HEAD)" || say_fail "happy: commit message for the write step is missing"
 [ -f "$proj/.runs/ITEM-1/03-implementer-agent.md" ] || say_fail "happy: the Implementer's report wasn't saved"
 echo "ok: full order"
 
@@ -196,10 +196,10 @@ out="$(t resume --standing check-fix --decision "the risky-line regex read [id] 
 code=$?
 [ "$code" -eq 0 ] || say_fail "standing: a good check fix was refused (exit $code)"
 expect "standing check-fix" "NEXT: test-agent" "$out"
-git -C "$proj" log -1 --format=%s | grep -qx 'ITEM-9: check fix under standing approval check-fix' || say_fail "standing: the check fix wasn't committed"
+grep -qx 'ITEM-9: check fix under standing approval check-fix' <<< "$(git -C "$proj" log -1 --format=%s)" || say_fail "standing: the check fix wasn't committed"
 [ "$(git -C "$proj" show --name-only --format= HEAD | grep -cv '^\.agents/')" = 0 ] || say_fail "standing: the check-fix commit holds files other than the fix and its approval"
-git -C "$proj" status --porcelain | grep -q 'work.txt' || say_fail "standing: the agent's own uncommitted work was committed or lost"
-git -C "$proj" log -1 --format=%B | grep -qF 'Decision: standing approval check-fix (Juan, expires 2999-12-31): the risky-line regex' || say_fail "standing: the commit doesn't quote the standing approval"
+grep -q 'work.txt' <<< "$(git -C "$proj" status --porcelain)" || say_fail "standing: the agent's own uncommitted work was committed or lost"
+grep -qF 'Decision: standing approval check-fix (Juan, expires 2999-12-31): the risky-line regex' <<< "$(git -C "$proj" log -1 --format=%B)" || say_fail "standing: the commit doesn't quote the standing approval"
 appr="$(ls "$proj"/.agents/approvals/*-ITEM-9-check-fix.md 2>/dev/null | head -1)"
 if [ -n "$appr" ] && grep -q "^Owner's words: yes, fix check bugs" "$appr" \
    && grep -qxF -- "- .agents/skills/test-agent/check.sh $(git -C "$proj" hash-object .agents/skills/test-agent/check.sh)" "$appr"; then
@@ -235,9 +235,9 @@ out="$(t resume --standing seed-add --decision "C2 needs item 2 in the seed data
 code=$?
 [ "$code" -eq 0 ] || say_fail "standing: a seed row was refused (exit $code)"
 expect "standing seed-add" "NEXT: test-agent" "$out"
-git -C "$proj" log -1 --format=%s | grep -qx 'ITEM-9: seed rows under standing approval seed-add' || say_fail "standing: the seed row wasn't committed"
+grep -qx 'ITEM-9: seed rows under standing approval seed-add' <<< "$(git -C "$proj" log -1 --format=%s)" || say_fail "standing: the seed row wasn't committed"
 [ "$(git -C "$proj" show --name-only --format= HEAD)" = "seed.sql" ] || say_fail "standing: the seed-add commit holds files other than seed.sql"
-git -C "$proj" status --porcelain | grep -q 'work.txt' || say_fail "standing: seed-add committed or lost the agent's own work"
+grep -q 'work.txt' <<< "$(git -C "$proj" status --porcelain)" || say_fail "standing: seed-add committed or lost the agent's own work"
 echo "ok: standing approvals"
 
 # 3d. Each committed step pushes the ticket branch to origin, when there is
@@ -406,7 +406,7 @@ for line in open(sys.argv[1]):
   want="start next:test-agent check_end:test-agent:1 fail_try next:test-agent check_end:test-agent:0 commit next:implementer-agent check_end:implementer-agent:0 commit next:docs-agent check_end:docs-agent:0 commit next:test-agent check_end:test-agent:0 return:test-agent next:implementer-agent check_end:implementer-agent:0 commit ask resume next:implementer-agent check_end:implementer-agent:0 commit next:docs-agent check_end:docs-agent:0 commit next:test-agent check_end:test-agent:0 next:review-agent check_end:review-agent:0 next:security-agent check_end:security-agent:0 done "
   [ "$got" = "$want" ] || { say_fail "events: wrong order"; echo "    want: $want"; echo "    got:  $got"; }
   grep -q 'secret words' "$ev" && say_fail "events: resume logged the person's words"
-  grep '"type":"check_run_end"' "$ev" | grep -q '"caller":"ticket.sh","mode":"full","exit":1,.*"verdict":"failed"' ||
+  grep -q '"caller":"ticket.sh","mode":"full","exit":1,.*"verdict":"failed"' <<< "$(grep '"type":"check_run_end"' "$ev")" ||
     say_fail "events: the failed check run under ticket.sh wasn't logged with caller, mode and verdict"
   tail -n 1 "$ev" | grep -q '"type":"check_run_end".*"caller":"agent","mode":"static","exit":0,.*"verdict":"passed"' ||
     say_fail "events: the agent's own static run wasn't logged as caller agent, mode static"
@@ -500,7 +500,7 @@ proj="$tmp/spec"; spec_project "$proj"
 t start ITEM-20 >/dev/null; agent 'Mode: Write' >/dev/null
 out="$(agent "$IMPL_PLAIN")";                     expect "spec regen" "Regenerated the API spec with ./gen.sh" "$out"
 expect "spec regen" "NEXT: docs-agent" "$out"
-git -C "$proj" log -1 --format=%s | grep -qx 'ITEM-20: regenerate API spec' || say_fail "spec regen: no regenerate commit"
+grep -qx 'ITEM-20: regenerate API spec' <<< "$(git -C "$proj" log -1 --format=%s)" || say_fail "spec regen: no regenerate commit"
 [ -z "$(git -C "$proj" status --porcelain)" ] || say_fail "spec regen: tree left dirty"
 echo new > "$proj-other/other.txt"; push_other "$proj" "other ticket landed"
 out="$(agent 'docs')";                            expect "merge base" "Merged origin/main into ticket/item-20" "$out"
@@ -585,7 +585,7 @@ expect "migration renumber" "MODE: verify" "$out"
 grep -q '("core", "0002_a")' "$proj/core/migrations/0003_b.py" || say_fail "migration renumber: dependency not moved to 0002_a"
 grep -q '"0003_b.sql"' "$proj/core/migrations/0003_b.py" || say_fail "migration renumber: companion reference not updated"
 grep -q '0003_b.py' "$proj/NOTES.md" || say_fail "migration renumber: reference in a changed doc not updated"
-git -C "$proj" log -1 --format=%s | grep -qx 'ITEM-25: renumber migrations after merging main' || say_fail "migration renumber: no renumber commit"
+grep -qx 'ITEM-25: renumber migrations after merging main' <<< "$(git -C "$proj" log -1 --format=%s)" || say_fail "migration renumber: no renumber commit"
 [ -z "$(git -C "$proj" status --porcelain)" ] || say_fail "migration renumber: tree left dirty"
 
 # A clash it can't fix (the base itself has two leaves) asks and changes nothing.

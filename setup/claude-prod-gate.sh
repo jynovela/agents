@@ -15,7 +15,7 @@ cmd="$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("tool_input",
 # <!-- TAILOR: production deploy and data commands for your stack. -->
 PROD='--prod([[:space:]]|$)|vercel[[:space:]]+(promote|rollback)|netlify[[:space:]].*--prod|deploy(\.sh)?[[:space:]]+prod(uction)?([[:space:]]|$)|supabase[[:space:]]+link|supabase[[:space:]]+db[[:space:]]+(push|reset)[[:space:]].*--linked|git[[:space:]]+push[[:space:]].*[[:space:]](main|master|production)([[:space:]]|$)|git[[:space:]]+push[[:space:]].*--force'
 
-if echo "$cmd" | grep -Eiq -- "$PROD"; then
+if grep -Eiq -- "$PROD" <<< "$cmd"; then
   {
     echo "Blocked by the production gate: this command can change production."
     echo "Agents deploy only with dev/deploy.sh to local or staging."

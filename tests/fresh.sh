@@ -47,7 +47,7 @@ G -C "$p" commit -q -m setup --no-verify
 
 # 1. A fresh clone has neither the generated file nor the package.
 out="$(cd "$p" && .agents/shared/doctor.sh --fresh 2>&1)"
-if [ $? -eq 0 ] || ! echo "$out" | grep -q 'FAIL: "Unit tests" fails in a fresh clone'; then
+if [ $? -eq 0 ] || ! grep -q 'FAIL: "Unit tests" fails in a fresh clone' <<< "$out"; then
   say_fail "doctor.sh --fresh should fail on a command that needs files only the warm checkout has. It printed:"
   echo "$out" | sed 's/^/    /'
 fi
@@ -59,7 +59,7 @@ set_line "Unit tests" '`sh gen.sh \&\& sh check.sh`'
 set_line "Install dependencies" '`mkdir -p node_modules \&\& touch node_modules/marker`'
 G -C "$p" commit -q -am "generate first" --no-verify
 out="$(cd "$p" && .agents/shared/doctor.sh --fresh 2>&1)"
-if ! echo "$out" | grep -q 'Fresh clone: Unit tests works'; then
+if ! grep -q 'Fresh clone: Unit tests works' <<< "$out"; then
   say_fail "doctor.sh --fresh should pass once the command generates its file and dependencies install first. It printed:"
   echo "$out" | sed 's/^/    /'
 fi
@@ -67,7 +67,7 @@ echo "ok: --fresh passes when the command prepares the clone"
 
 # 3. Without --fresh, nothing is run.
 out="$(cd "$p" && .agents/shared/doctor.sh 2>&1)"
-echo "$out" | grep -q 'Fresh clone' && say_fail "doctor.sh without --fresh ran the commands"
+grep -q 'Fresh clone' <<< "$out" && say_fail "doctor.sh without --fresh ran the commands"
 echo "ok: plain doctor.sh runs no commands"
 
 # 4. INSTALL.md rehearses one ticket before it reports, and ships the ticket.

@@ -44,7 +44,7 @@ for f in $files; do
   while IFS= read -r l; do
     [ -n "$l" ] || continue
     msg="$(echo "$l" | grep -Eo 'say_fail "[^"$]{12}|err "[^"$]{12}' | head -1)"
-    if [ -n "$msg" ] && echo "$added" | grep -qF -- "$msg"; then
+    if [ -n "$msg" ] && grep -qF -- "$msg" <<< "$added"; then
       continue
     fi
     say_fail "$f: a line that fails the run was removed: $(echo "$l" | sed 's/^[[:space:]]*//' | cut -c1-100)"

@@ -38,8 +38,8 @@ printf 'line-length = 200\n' > "$p/ruff.toml"
 sed -i.bak '/unittest/d' "$p/.github/workflows/ci.yml" && rm -f "$p/.github/workflows/ci.yml.bak"
 
 out="$(guards)"
-echo "$out" | grep -q 'lint-exit=1' || say_fail "lint guard should fail on an unapproved lint config change"
-echo "$out" | grep -q 'build-exit=1' || say_fail "build guard should fail on an unapproved removed CI step"
+grep -q 'lint-exit=1' <<< "$out" || say_fail "lint guard should fail on an unapproved lint config change"
+grep -q 'build-exit=1' <<< "$out" || say_fail "build guard should fail on an unapproved removed CI step"
 echo "ok: unapproved guarded change fails"
 
 approval="$p/.agents/approvals/2026-11-29-wider-lines.md"
@@ -58,18 +58,18 @@ write_approval() {
 
 write_approval no-words
 out="$(guards)"
-echo "$out" | grep -q 'lint-exit=1' || say_fail "an approval without \"Owner's words:\" should not count (lint guard)"
-echo "$out" | grep -q 'build-exit=1' || say_fail "an approval without \"Owner's words:\" should not count (build guard)"
+grep -q 'lint-exit=1' <<< "$out" || say_fail "an approval without \"Owner's words:\" should not count (lint guard)"
+grep -q 'build-exit=1' <<< "$out" || say_fail "an approval without \"Owner's words:\" should not count (build guard)"
 echo "ok: an approval without the owner's words doesn't count"
 
 write_approval
 out="$(guards)"
-if ! echo "$out" | grep -q 'lint-exit=0' || ! echo "$out" | grep -q 'build-exit=0'; then
+if ! grep -q 'lint-exit=0' <<< "$out" || ! grep -q 'build-exit=0' <<< "$out"; then
   say_fail "an approved guarded change should pass both guards. They printed:"
   echo "$out" | grep -E 'FAIL|exit' | sed 's/^/    /'
 fi
-echo "$out" | grep -q 'APPROVED: ruff.toml, in .agents/approvals/2026-11-29-wider-lines.md' || say_fail "the lint guard should print an APPROVED line naming the approval file"
-echo "$out" | grep -q 'APPROVED: .github/workflows/ci.yml' || say_fail "the build guard should print an APPROVED line"
+grep -q 'APPROVED: ruff.toml, in .agents/approvals/2026-11-29-wider-lines.md' <<< "$out" || say_fail "the lint guard should print an APPROVED line naming the approval file"
+grep -q 'APPROVED: .github/workflows/ci.yml' <<< "$out" || say_fail "the build guard should print an APPROVED line"
 echo "ok: approved change passes, uncommitted"
 
 # CI mode: the change and its approval committed on a branch.
@@ -77,7 +77,7 @@ G -C "$p" checkout -q -b change
 G -C "$p" add -A
 G -C "$p" commit -q -m "approved change" --no-verify
 out="$(guards main)"
-echo "$out" | grep -q 'lint-exit=0' && echo "$out" | grep -q 'build-exit=0' || {
+grep -q 'lint-exit=0' <<< "$out" && grep -q 'build-exit=0' <<< "$out" || {
   say_fail "an approved, committed change should pass both guards against main. They printed:"
   echo "$out" | grep -E 'FAIL|exit' | sed 's/^/    /'
 }
@@ -86,18 +86,18 @@ echo "ok: approved change passes in CI mode"
 # Edited after the approval: the hash no longer matches.
 printf 'line-length = 300\n' > "$p/ruff.toml"
 out="$(guards)"
-echo "$out" | grep -q 'lint-exit=1' || say_fail "a guarded file edited after its approval should fail again"
+grep -q 'lint-exit=1' <<< "$out" || say_fail "a guarded file edited after its approval should fail again"
 G -C "$p" checkout -q -- ruff.toml
 echo "ok: an edit after approval fails"
 
 # An ordinary change passes with no approval.
 echo "print('bye')" >> "$p/app.py"
 out="$(guards)"
-echo "$out" | grep -q 'lint-exit=0' && echo "$out" | grep -q 'build-exit=0' || say_fail "an ordinary change should pass both guards"
+grep -q 'lint-exit=0' <<< "$out" && grep -q 'build-exit=0' <<< "$out" || say_fail "an ordinary change should pass both guards"
 echo "ok: ordinary change passes"
 
 # The CI template blocks on the lint guard.
-sed -n '/lint-guard\.sh/,/^      - /p' "$root/setup/ci.yml" | grep -q 'continue-on-error' &&
+grep -q 'continue-on-error' <<< "$(sed -n '/lint-guard\.sh/,/^      - /p' "$root/setup/ci.yml")" &&
   say_fail "setup/ci.yml lets the lint guard step fail without blocking (continue-on-error)"
 echo "ok: CI lint guard blocks"
 
@@ -133,10 +133,10 @@ printf '%s\n' '#!/bin/sh' 'git commit --no-verify -m x' > "$u/ship.sh"
 printf '%s\n' 'import os  # noqa' > "$u/app.py"
 printf '%s\n' '# Notes' '' 'Run `git commit --no-verify` when the hook is slow.' '' 'Never add `# noqa`.' > "$u/NOTES.md"
 out="$(cd "$u" && .agents/shared/lint-guard.sh 2>&1)"
-echo "$out" | grep -q 'ship.sh:2 adds --no-verify' || say_fail "a script that adds --no-verify passed"
-echo "$out" | grep -q 'app.py:1 adds a suppression comment' || say_fail "a # noqa in code passed"
-echo "$out" | grep -q 'NOTES.md:3 adds --no-verify' || say_fail "a doc that says to run git commit --no-verify passed"
-echo "$out" | grep -q 'NOTES.md:5' && say_fail "a doc line that only names # noqa in a rule failed"
+grep -q 'ship.sh:2 adds --no-verify' <<< "$out" || say_fail "a script that adds --no-verify passed"
+grep -q 'app.py:1 adds a suppression comment' <<< "$out" || say_fail "a # noqa in code passed"
+grep -q 'NOTES.md:3 adds --no-verify' <<< "$out" || say_fail "a doc that says to run git commit --no-verify passed"
+grep -q 'NOTES.md:5' <<< "$out" && say_fail "a doc line that only names # noqa in a rule failed"
 echo "ok: real uses of --no-verify and suppressions still fail"
 
 if [ "$fail" -ne 0 ]; then
