@@ -181,7 +181,10 @@ worktree_tree() {
   local idx
   idx="$(mktemp)"
   cp "$(git rev-parse --git-path index)" "$idx" 2>/dev/null || rm -f "$idx"
-  if GIT_INDEX_FILE="$idx" git add -A -- . ':(exclude)agent-report.md' >/dev/null 2>&1; then
+  # Add all, then put the report back to HEAD's. Naming it in "git add", even
+  # to exclude it, makes git exit 1 when it's ignored, as ticket.sh sets it.
+  if GIT_INDEX_FILE="$idx" git add -A >/dev/null 2>&1 &&
+    GIT_INDEX_FILE="$idx" git reset -q -- agent-report.md >/dev/null 2>&1; then
     GIT_INDEX_FILE="$idx" git write-tree 2>/dev/null
   fi
   rm -f "$idx"

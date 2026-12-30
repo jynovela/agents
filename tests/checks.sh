@@ -804,6 +804,9 @@ all_runs() { if [ -f "$STUB_COUNT" ]; then grep -c '' "$STUB_COUNT"; else echo 0
 # for HEAD, then makes the implementer change. $1: extra setting line.
 reuse_project() {
   project "$t" ticket-1 "${1:-}"
+  # As in a real run: ticket.sh makes git ignore the report, and it's there.
+  echo "/agent-report.md" >> .git/info/exclude
+  echo "report" > agent-report.md
   CASE=pass .agents/skills/test-agent/check.sh > /dev/null 2>&1
   echo "done" > src/feature.txt
   CASE=pass .agents/skills/implementer-agent/tools/implementer-run.sh tests > /dev/null 2>&1
